@@ -14,7 +14,7 @@ which API projects, which corrupts, what 0.8.0 changes — are in
 |---|---|---|
 | 1 | **Build the pool — for contention, not byte shuttling.** Different motives, different designs. | One worker serves points *and* shapes for every element on the canvas. See [Pool](#pool). |
 | 2 | **Move byte sourcing to `ParquetFile`.** One gate left. | Correctness is available now, on the vendored build. Only the byte saving waits on 0.8.0. |
-| 3 | **No `@loaders.gl/parquet`** — for now. | See [loaders.gl](#loadersgl). Version-bound, not structural. |
+| 3 | **No `@loaders.gl/parquet`** — for now. Stable still pins `parquet-wasm@^0.6.1`; the **v5 alpha is a different package** and changes the question. | See [loaders.gl](#loadersgl). Version-bound, not structural. |
 | 4 | **Keep `parquetFooterStats.ts`.** | Read-side `statistics()` is absent from every build including 0.9.0; [#863](https://github.com/kylebarron/parquet-wasm/issues/863). Delete it when that lands. |
 | 5 | **Keep our own binary shapes layer.** | Unchanged from [shapes-nonblocking-tiled-loading](plans/shapes-nonblocking-tiled-loading.md). `@loaders.gl/geoarrow` is types and metadata helpers. |
 
@@ -70,8 +70,39 @@ transferables being neutered by posting. `isParquetWorkerEnabled()` for a partia
 
 Cost if taken: 7.7 MB dist and 8 new runtime deps (`thrift`, `varint`, `node-int64`,
 `int53`, `async-mutex`, `object-stream`, `isomorphic-ws`, `util`), inside the
-loaders.gl family we pin in `pnpm-workspace.yaml`. **Revisit when it moves past 0.6.x** —
-the objection is the pinned version, not the library.
+loaders.gl family we pin in `pnpm-workspace.yaml`.
+
+Checked 2026-12-01: every stable release through **4.5.5** (17 Nov) still pins
+`parquet-wasm@^0.6.1`, so the verdict above is unchanged for anything shippable.
+
+### The v5 alpha is a different package
+
+`@loaders.gl/parquet@5.0.0-alpha.13` is a re-export shell over
+`@loaders.gl/tables/parquet` with **no `parquet-wasm` dependency at all** — its only dep
+is `@loaders.gl/tables`, whose own deps are five packages. The heavy-dependency objection
+is gone, and the exported surface is most of what we list as missing:
+
+| Exported | Replaces / supplies |
+|---|---|
+| `ParquetColumnChunkStatistics` (`min`, `max`, `nullCount`, `distinctCount`, `minIsExact`) | `parquetFooterStats.ts` entirely; the ask in #863 |
+| `decodeParquetColumnIndex`, `canUseParquetPageIndexForColumn`, `ParquetPageStatistics` | page-index pruning |
+| `ParquetPredicate`, `ParquetPageScanPlan`, `ParquetDeferredPageFilter` | predicate pushdown |
+| `ParquetRangeRequestOptions`, `ParquetDatasetFileProvider` | caller-owned byte sourcing; the ask in #906 |
+
+**Not now, and three things are unverified** — types read, nothing run:
+
+1. **Decode speed.** No `parquet-wasm` dep means the hot path is pure JS, which is what
+   ruled out 4.x's `ParquetReader`. Untested against a 12M-row element.
+2. **Is the metadata reader separable from the decoder?** The attractive shape is taking
+   its statistics and page index while keeping wasm for bulk decode. Only viable if one
+   imports without the other.
+3. **It peer-depends on `@loaders.gl/core@~5.0.0-alpha.0`**, which would move our whole
+   pinned loaders.gl family onto a v5 alpha. That pin exists because resolving two
+   variants duplicated the loader registry — so this is the blocking constraint, ahead of
+   the other two. Latest alpha is 22 Oct; dist unpacks to 28 MB.
+
+So the revisit trigger has fired, but on the v5 line only, and it is gated on loaders.gl
+v5 reaching stable rather than on anything we decide.
 
 ## Upstream
 
