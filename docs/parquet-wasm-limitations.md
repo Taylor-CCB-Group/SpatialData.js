@@ -15,6 +15,12 @@ path is built on them.
 0.8.0 landed 2026-09-17. Read off the published tarball's `.d.ts` and the live
 vendored module, not release notes:
 
+> **0.9.0 (2026-09-25) is equivalent for every row below**, re-checked 2026-12-01:
+> projection correct, `ColumnChunkMetaData` unchanged, still no read-side
+> `statistics()`. 0.8.0 remains the floor, so the comparison stands as written.
+> (Version numbers in this repo are ambiguous — these are **parquet-wasm** versions,
+> not the SpatialData format versions that name `test-fixtures/` and `python/`.)
+
 | | vendored (Vitessce) | published 0.8.0 |
 |---|---|---|
 | `readParquetRowGroup(schemaBytes, rowGroupBytes, i)` | yes — but see (2) | **absent** |
