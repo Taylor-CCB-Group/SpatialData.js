@@ -120,10 +120,14 @@ Verified on the vendored build, so none of this waits on 0.8.0 except the projec
 1. **`ColumnChunkMetaData.statistics()`** — the one we have already worked around, with
    our own Thrift parser.
 2. **A row-group decode taking a *sparse* set of column-chunk buffers**, so a projected
-   fetch could be decoded without the whole row group. This is the ask in
-   [#804](https://github.com/kylebarron/parquet-wasm/issues/804).
+   fetch could be decoded without the whole row group. Asked in
+   [#804](https://github.com/kylebarron/parquet-wasm/issues/804) and **declined** there
+   (closed 2026-09-25) — the footer's offsets are absolute, so a relocated subset cannot
+   be decoded. `ParquetFile`'s projected fetch is the supported answer.
 3. **Dictionary-page-only reads** — a feature catalog from a few KB per row group
    instead of a full column decode.
 4. **A byte-sourcing hook on `ParquetFile`** (a custom store rather than a URL), which
    is what would let the 0.8.0 reader serve a non-http `zarr.Readable` and make the
-   migration above unconditional.
+   migration above unconditional. Tracked upstream at
+   [#906](https://github.com/kylebarron/parquet-wasm/pull/906) — but no longer blocking:
+   `storeBackedParquetBlob` shims `ParquetFile.fromFile` over a store with no URL.
