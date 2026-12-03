@@ -13,7 +13,7 @@ interface WidgetModel {
   off(event: string, callback: () => void): void;
 }
 
-const INPUT_TRAITS = ['store_url', 'coordinate_system', 'elements'] as const;
+const INPUT_TRAITS = ['store_url', 'coordinate_system', 'elements', 'backend'] as const;
 
 function render({ model, el }: { model: WidgetModel; el: HTMLElement }): () => void {
   const container = document.createElement('div');

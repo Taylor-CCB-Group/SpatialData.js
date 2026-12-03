@@ -190,6 +190,12 @@ importers:
 
   apps/mcp-probe:
     dependencies:
+      '@luma.gl/core':
+        specifier: 'catalog:'
+        version: 9.4.2
+      '@luma.gl/webgpu':
+        specifier: 'catalog:'
+        version: 9.4.2(@luma.gl/core@9.4.2)(@luma.gl/shadertools@9.4.2(@luma.gl/core@9.4.2))
       '@modelcontextprotocol/ext-apps':
         specifier: ^2.0.3
         version: 2.0.4(@modelcontextprotocol/client@2.4.0)(@modelcontextprotocol/core@2.4.0)(@modelcontextprotocol/server@2.4.0)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(zod@4.4.3)

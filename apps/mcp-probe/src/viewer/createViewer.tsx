@@ -3,6 +3,8 @@
  * only translate their inputs into `setInput` and forward `subscribe` to wherever their
  * state goes.
  */
+import type { Device } from '@luma.gl/core';
+import { webgpuAdapter } from '@luma.gl/webgpu';
 import { readZarr, type SpatialData } from '@spatialdata/core';
 import ParquetWorker from '@spatialdata/core/parquet-worker?worker&inline';
 import {
@@ -13,7 +15,7 @@ import {
   SpatialCanvasViewer,
   type ViewState,
 } from '@spatialdata/vis';
-import { type CSSProperties, useCallback, useEffect, useState } from 'react';
+import { type CSSProperties, useCallback, useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import codecWorkerSource from 'zarrextra/codec-worker?raw';
 import { z } from 'zod';
@@ -30,6 +32,8 @@ export const viewerInput = z.object({
   store_url: z.string(),
   coordinate_system: z.string().optional(),
   elements: z.array(z.string()).optional(),
+  /** WebGPU unless the browser has no adapter, in which case WebGL. */
+  backend: z.enum(['webgpu', 'webgl']).optional(),
 });
 export type ViewerInput = z.infer<typeof viewerInput>;
 
@@ -45,6 +49,9 @@ export type ViewerState = {
   layer_errors?: Record<string, string[]>;
   layer_notices?: Record<string, string[]>;
   view?: { target?: unknown; zoom?: unknown };
+  /** The device deck actually created, and why it differs from the request if it does. */
+  backend?: string;
+  backend_note?: string;
 };
 
 export interface ViewerController {
@@ -66,6 +73,7 @@ export function describeState(s: ViewerState): string {
       `coordinate system: ${s.coordinate_system} (of ${s.coordinate_systems?.join(', ')})`
     );
   }
+  if (s.backend) lines.push(`backend: ${s.backend}${s.backend_note ? ` (${s.backend_note})` : ''}`);
   if (s.drawn) lines.push(`drawn: ${s.drawn.join(', ') || 'nothing'}`);
   if (s.not_drawn?.length) lines.push(`in store, not drawn: ${s.not_drawn.join(', ')}`);
   for (const [id, msgs] of Object.entries(s.layer_errors ?? {})) {
@@ -128,6 +136,28 @@ function elementIds(sd: SpatialData): string[] {
   );
 }
 
+type Backend = 'webgpu' | 'webgl';
+type BackendChoice = { backend: Backend; note?: string };
+
+let webgpuAdapterFound: Promise<boolean> | undefined;
+function hasWebGPU(): Promise<boolean> {
+  webgpuAdapterFound ??= (async () => {
+    try {
+      return Boolean(await navigator.gpu?.requestAdapter());
+    } catch {
+      return false;
+    }
+  })();
+  return webgpuAdapterFound;
+}
+
+async function chooseBackend(requested: Backend = 'webgpu'): Promise<BackendChoice> {
+  if (requested === 'webgl') return { backend: 'webgl' };
+  return (await hasWebGPU())
+    ? { backend: 'webgpu' }
+    : { backend: 'webgl', note: 'no WebGPU adapter in this browser' };
+}
+
 type Loaded = { sd: SpatialData; cs: string | null; stack: RenderStack };
 
 // Inline rather than a stylesheet: in marimo the widget lives in a shadow root.
@@ -144,11 +174,43 @@ const statusStyle: CSSProperties = {
   pointerEvents: 'none',
 };
 
-function Viewer({ input, onState }: { input: ViewerInput; onState: (s: ViewerState) => void }) {
+type DataInput = Omit<ViewerInput, 'backend'>;
+
+function Viewer({
+  input,
+  backend,
+  onState,
+}: {
+  input: DataInput;
+  backend: ViewerInput['backend'];
+  onState: (s: ViewerState) => void;
+}) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [viewState, setViewState] = useState<ViewState | null>(null);
   const [statuses, setStatuses] = useState<Record<string, EntryStatus>>({});
+  const [choice, setChoice] = useState<BackendChoice | null>(null);
+  const [deviceType, setDeviceType] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setChoice(null);
+    setDeviceType(null);
+    void chooseBackend(backend).then((c) => {
+      if (!cancelled) setChoice(c);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [backend]);
+
+  // Stable per backend: deck creates its device once, from the first deckProps it sees.
+  const deckProps = useMemo(() => {
+    const onDeviceInitialized = (device: Device) => setDeviceType(device.type);
+    return choice?.backend === 'webgpu'
+      ? { deviceProps: { type: 'webgpu' as const, adapters: [webgpuAdapter] }, onDeviceInitialized }
+      : { onDeviceInitialized };
+  }, [choice?.backend]);
 
   useEffect(() => {
     let cancelled = false;
@@ -207,20 +269,24 @@ function Viewer({ input, onState }: { input: ViewerInput; onState: (s: ViewerSta
       layer_errors: collect((s) => s.errors.map((e) => `${e.resource}: ${e.error.message}`)),
       layer_notices: collect((s) => s.notices.map((n) => n.message)),
       ...(viewState ? { view: { target: viewState.target, zoom: viewState.zoom } } : {}),
+      ...(deviceType ? { backend: deviceType } : {}),
+      ...(choice?.note ? { backend_note: choice.note } : {}),
     });
-  }, [input.store_url, error, loaded, statuses, viewState, onState]);
+  }, [input.store_url, error, loaded, statuses, viewState, deviceType, choice, onState]);
 
   const errorCount = Object.values(statuses).reduce((n, s) => n + s.errors.length, 0);
   const status = error
     ? `Failed: ${error}`
     : !loaded
       ? `Opening ${input.store_url}…`
-      : `${loaded.cs ?? 'no coordinate system'} · ${loaded.stack.entries.map((e) => e.id).join(', ') || 'nothing to show'}${errorCount ? ` · ${errorCount} error(s)` : ''}`;
+      : `${loaded.cs ?? 'no coordinate system'} · ${loaded.stack.entries.map((e) => e.id).join(', ') || 'nothing to show'}${deviceType ? ` · ${deviceType}` : ''}${errorCount ? ` · ${errorCount} error(s)` : ''}`;
 
   return (
     <div style={frameStyle}>
-      {loaded && (
+      {loaded && choice && (
         <SpatialCanvasViewer
+          key={choice.backend}
+          deckProps={deckProps}
           spatialData={loaded.sd}
           coordinateSystem={loaded.cs}
           renderStack={loaded.stack}
@@ -241,6 +307,9 @@ export function createViewer(el: HTMLElement): ViewerController {
   const listeners = new Set<(state: ViewerState) => void>();
   let state: ViewerState | undefined;
   let inputKey = '';
+  // Kept by identity while unchanged, so a backend switch doesn't re-read the store.
+  let data: DataInput | undefined;
+  let dataKey = '';
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   const onState = (next: ViewerState) => {
@@ -256,7 +325,13 @@ export function createViewer(el: HTMLElement): ViewerController {
       const key = JSON.stringify(input);
       if (key === inputKey) return;
       inputKey = key;
-      root.render(<Viewer input={input} onState={onState} />);
+      const { backend, ...nextData } = input;
+      const nextDataKey = JSON.stringify(nextData);
+      if (!data || nextDataKey !== dataKey) {
+        data = nextData;
+        dataKey = nextDataKey;
+      }
+      root.render(<Viewer input={data} backend={backend} onState={onState} />);
     },
     getState: () => state,
     subscribe(listener) {

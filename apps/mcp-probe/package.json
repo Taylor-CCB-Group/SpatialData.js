@@ -12,6 +12,8 @@
     "harness": "vite --port 5190 --strictPort"
   },
   "dependencies": {
+    "@luma.gl/core": "catalog:",
+    "@luma.gl/webgpu": "catalog:",
     "@modelcontextprotocol/ext-apps": "^2.0.3",
     "@modelcontextprotocol/node": "^2.1.1",
     "@modelcontextprotocol/server": "^2.3.1",

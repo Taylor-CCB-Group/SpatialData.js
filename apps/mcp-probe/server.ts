@@ -162,10 +162,14 @@ export function createServer(): McpServer {
           .array(z.string())
           .describe('Element keys to draw instead of the default selection.')
           .optional(),
+        backend: z
+          .enum(['webgpu', 'webgl'])
+          .describe('Defaults to WebGPU, falling back to WebGL where there is no adapter.')
+          .optional(),
       }),
       _meta: { ui: { resourceUri: VIEWER_URI } },
     },
-    async ({ store_url, coordinate_system, elements }) => {
+    async ({ store_url, coordinate_system, elements, backend }) => {
       const storeUrl = store_url ?? defaultStoreUrls()[0];
       const blocked = !connectDomains().includes(new URL(storeUrl).origin);
       const text = blocked
@@ -173,7 +177,7 @@ export function createServer(): McpServer {
         : `Showing ${storeUrl}.`;
       return {
         content: [{ type: 'text', text }],
-        structuredContent: { store_url: storeUrl, coordinate_system, elements },
+        structuredContent: { store_url: storeUrl, coordinate_system, elements, backend },
       };
     }
   );
