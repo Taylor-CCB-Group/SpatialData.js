@@ -132,6 +132,13 @@ function parseRange(rangeHeader, size) {
   return { start, end };
 }
 
+const CORS_HEADERS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
+  'Access-Control-Allow-Headers': 'Range',
+  'Access-Control-Expose-Headers': 'Content-Length, Content-Range, Accept-Ranges',
+};
+
 // On errors too, so a browser sees the 404 instead of a CORS failure that looks like a network block.
 const ERROR_HEADERS = { 'Content-Type': 'text/plain', 'Access-Control-Allow-Origin': '*' };
 
@@ -142,6 +149,14 @@ async function handleRequest(req, res) {
   try {
     // Remove query string and normalize path
     const urlPath = new URL(req.url, `http://${req.headers.host}`).pathname;
+
+    // Answer preflights whether or not the path exists, so a missing fixture's GET
+    // still reaches the server and comes back as a readable 404.
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204, CORS_HEADERS);
+      res.end();
+      return;
+    }
 
     // Identity/health endpoint so tooling (e.g. the vis dev preflight) can tell
     // an already-running SpatialData fixture server apart from a foreign server.
@@ -203,10 +218,7 @@ async function handleRequest(req, res) {
     // Add CORS headers for cross-origin requests
     const commonHeaders = {
       'Content-Type': mimeType,
-      'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
-      'Access-Control-Allow-Headers': 'Range',
-      'Access-Control-Expose-Headers': 'Content-Length, Content-Range, Accept-Ranges',
+      ...CORS_HEADERS,
       'Accept-Ranges': 'bytes',
     };
 
