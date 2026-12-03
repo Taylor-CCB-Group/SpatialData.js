@@ -59,3 +59,6 @@ pnpm-debug.log*
 packages/cli/app/
 python/sdjs/src/sdjs/app/
 python/sdjs/.venv/
+
+# marimo session caches
+__marimo__/

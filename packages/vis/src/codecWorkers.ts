@@ -21,6 +21,11 @@ export type EnsureCodecWorkersOptions = {
    * finite, non-negative byte count; `ByteLruCache` rejects anything else.
    */
   chunkCacheMaxBytes?: number;
+  /**
+   * Where the codec worker lives. Defaults to the file shipped beside zarrextra; a
+   * single-file build passes a blob URL of `zarrextra/codec-worker`, which is self-contained.
+   */
+  workerUrl?: string | URL;
 };
 
 let enabled = false;
@@ -102,7 +107,10 @@ export function ensureCodecWorkers(options?: EnsureCodecWorkersOptions): boolean
     maxBytes: options?.chunkCacheMaxBytes ?? DEFAULT_CHUNK_CACHE_MAX_BYTES,
     sizeOf: chunkByteLength,
   });
-  enableWorkerChunkDecode({ cache: chunkCache });
+  enableWorkerChunkDecode({
+    cache: chunkCache,
+    ...(options?.workerUrl ? { workerUrl: options.workerUrl } : {}),
+  });
   enabled = true;
   return enabled;
 }

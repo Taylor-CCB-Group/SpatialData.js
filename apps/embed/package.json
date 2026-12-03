@@ -1,25 +1,34 @@
 {
-  "name": "@spatialdata/mcp-probe",
+  "name": "@spatialdata/embed",
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "MCP App capability probe: what a host's sandboxed iframe allows a SpatialData.js view to do",
+  "description": "SpatialData.js viewer as a single file for host embedding (MCP App tile, anywidget), plus a sandbox capability probe",
   "scripts": {
-    "build": "vite build && vite build --config vite.widget.config.ts && vite build --config vite.server.config.ts",
+    "build": "vite build && vite build --config vite.viewer.config.ts && vite build --config vite.widget.config.ts && vite build --config vite.viewer-widget.config.ts && vite build --config vite.server.config.ts",
     "typecheck": "tsc --noEmit",
     "start": "vite build && node main.ts",
     "dev": "concurrently --raw \"vite build --watch --mode development\" \"node --watch main.ts\"",
     "harness": "vite --port 5190 --strictPort"
   },
   "dependencies": {
+    "@luma.gl/core": "catalog:",
+    "@luma.gl/webgpu": "catalog:",
     "@modelcontextprotocol/ext-apps": "^2.0.3",
     "@modelcontextprotocol/node": "^2.1.1",
     "@modelcontextprotocol/server": "^2.3.1",
+    "@spatialdata/core": "workspace:*",
+    "@spatialdata/vis": "workspace:*",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "zarrextra": "workspace:*",
     "zod": "^4.2.0"
   },
   "devDependencies": {
     "@modelcontextprotocol/client": "^2.3.1",
     "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
     "@typescript/native": "catalog:",
     "concurrently": "^9.2.1",
     "typescript": "catalog:",
