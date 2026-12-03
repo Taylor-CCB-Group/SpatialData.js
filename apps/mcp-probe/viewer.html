@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>SpatialData viewer</title>
+    <style>
+      :root { color-scheme: light dark; }
+      body { margin: 0; font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; }
+      .frame { position: relative; height: 480px; background: #000; }
+      .status { position: absolute; left: 0; right: 0; bottom: 0; padding: 4px 8px; color: #ddd; background: rgb(0 0 0 / 0.55); pointer-events: none; }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/viewer.tsx"></script>
+  </body>
+</html>

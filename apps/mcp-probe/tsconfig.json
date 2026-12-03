@@ -4,6 +4,7 @@
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
     "types": ["node", "vite/client"],
     // The server runs under Node's type stripping, so imports keep their `.ts` extension.
     "allowImportingTsExtensions": true,
@@ -19,6 +20,7 @@
     "main.ts",
     "vite.config.ts",
     "vite.widget.config.ts",
-    "vite.server.config.ts"
+    "vite.server.config.ts",
+    "vite.viewer.config.ts"
   ]
 }
