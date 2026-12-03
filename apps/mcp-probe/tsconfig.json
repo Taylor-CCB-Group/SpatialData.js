@@ -21,6 +21,7 @@
     "vite.config.ts",
     "vite.widget.config.ts",
     "vite.server.config.ts",
-    "vite.viewer.config.ts"
+    "vite.viewer.config.ts",
+    "vite.viewer-widget.config.ts"
   ]
 }

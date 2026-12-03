@@ -78,3 +78,18 @@ cd apps/mcp-probe/notebook && uvx --with anywidget marimo run probe.py
 ```
 
 Set `PROBE_RESULTS=<file>` to have the kernel write the results as JSON.
+
+## Viewer (`show_spatialdata`)
+
+`src/viewer/createViewer.tsx` mounts `SpatialCanvasViewer` on a store and reports what it shows
+(`setInput`, `getState`, `subscribe`). Two thin hosts wrap it, each built to one self-contained
+file with workers and WASM inlined:
+
+- `src/viewer/mcp.tsx` → `dist/viewer.html`, the `show_spatialdata` tile. Its state goes to the
+  model context, and the agent can read it with `get_view`. In the harness: `?view=viewer&store=<url>`.
+- `src/viewer/widget.tsx` → `dist/viewer-widget.js`, the anywidget behind
+  `notebook/spatialdata_viewer.py` (`SpatialDataViewer`). Its state syncs to the `state` trait.
+
+```bash
+cd apps/mcp-probe/notebook && uvx --with anywidget marimo edit viewer.py
+```
