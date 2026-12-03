@@ -2,13 +2,14 @@ import { App } from '@modelcontextprotocol/ext-apps';
 import { readZarr, type SpatialData } from '@spatialdata/core';
 import ParquetWorker from '@spatialdata/core/parquet-worker?worker&inline';
 import {
+  type EntryStatus,
   ensureWorkers,
   type RenderStack,
   type RenderStackSpatialEntry,
   SpatialCanvasViewer,
   type ViewState,
 } from '@spatialdata/vis';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import codecWorkerSource from 'zarrextra/codec-worker?raw';
 import { z } from 'zod';
@@ -74,16 +75,74 @@ function defaultRenderStack(sd: SpatialData, cs: string, only?: string[]): Rende
 
 type Loaded = { sd: SpatialData; cs: string | null; stack: RenderStack };
 
+type ViewReport = {
+  store_url: string;
+  phase: 'opening' | 'open' | 'failed';
+  error?: string;
+  coordinate_system?: string | null;
+  coordinate_systems?: string[];
+  drawn?: string[];
+  not_drawn?: string[];
+  layer_errors?: Record<string, string[]>;
+  layer_notices?: Record<string, string[]>;
+  view?: { target?: unknown; zoom?: unknown };
+};
+
+let lastReport: ViewReport | undefined;
+let reportTimer: ReturnType<typeof setTimeout> | undefined;
+
+function reportText(r: ViewReport): string {
+  const lines = [
+    `SpatialData viewer: ${r.store_url}`,
+    `phase: ${r.phase}${r.error ? ` — ${r.error}` : ''}`,
+  ];
+  if (r.coordinate_system !== undefined) {
+    lines.push(
+      `coordinate system: ${r.coordinate_system} (of ${r.coordinate_systems?.join(', ')})`
+    );
+  }
+  if (r.drawn) lines.push(`drawn: ${r.drawn.join(', ') || 'nothing'}`);
+  if (r.not_drawn?.length) lines.push(`in store, not drawn: ${r.not_drawn.join(', ')}`);
+  for (const [id, msgs] of Object.entries(r.layer_errors ?? {}))
+    lines.push(`ERROR ${id}: ${msgs.join('; ')}`);
+  for (const [id, msgs] of Object.entries(r.layer_notices ?? {}))
+    lines.push(`notice ${id}: ${msgs.join('; ')}`);
+  if (r.view) lines.push(`view: ${JSON.stringify(r.view)}`);
+  return lines.join('\n');
+}
+
+// Debounced: pan/zoom and status churn settle before the model context is replaced.
+function scheduleReport(r: ViewReport): void {
+  lastReport = r;
+  clearTimeout(reportTimer);
+  reportTimer = setTimeout(() => {
+    app
+      .updateModelContext({
+        content: [{ type: 'text', text: reportText(r) }],
+        structuredContent: r,
+      })
+      .catch((e: unknown) => console.warn('updateModelContext failed', e));
+  }, 500);
+}
+
+function elementIds(sd: SpatialData): string[] {
+  return ELEMENT_TYPES.flatMap(([group, type]) =>
+    Object.keys(sd[group] ?? {}).map((key) => `${type}:${key}`)
+  );
+}
+
 function Viewer({ args }: { args: ViewerArgs }) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [viewState, setViewState] = useState<ViewState | null>(null);
+  const [statuses, setStatuses] = useState<Record<string, EntryStatus>>({});
 
   useEffect(() => {
     let cancelled = false;
     setLoaded(null);
     setError(null);
     setViewState(null);
+    setStatuses({});
     readZarr(args.store_url).then(
       (sd) => {
         if (cancelled) return;
@@ -103,11 +162,45 @@ function Viewer({ args }: { args: ViewerArgs }) {
     };
   }, [args]);
 
+  const onEntryStatusChange = useCallback((id: string, status: EntryStatus | undefined) => {
+    setStatuses(({ [id]: _old, ...rest }) => (status ? { ...rest, [id]: status } : rest));
+  }, []);
+
+  useEffect(() => {
+    if (error) {
+      scheduleReport({ store_url: args.store_url, phase: 'failed', error });
+      return;
+    }
+    if (!loaded) {
+      scheduleReport({ store_url: args.store_url, phase: 'opening' });
+      return;
+    }
+    const drawn = loaded.stack.entries.map((e) => e.id);
+    const pick = (f: (s: EntryStatus) => string[]) =>
+      Object.fromEntries(
+        Object.entries(statuses)
+          .map(([id, s]) => [id, f(s)] as const)
+          .filter(([, msgs]) => msgs.length > 0)
+      );
+    scheduleReport({
+      store_url: args.store_url,
+      phase: 'open',
+      coordinate_system: loaded.cs,
+      coordinate_systems: loaded.sd.coordinateSystems,
+      drawn,
+      not_drawn: elementIds(loaded.sd).filter((id) => !drawn.includes(id)),
+      layer_errors: pick((s) => s.errors.map((e) => `${e.resource}: ${e.error.message}`)),
+      layer_notices: pick((s) => s.notices.map((n) => n.message)),
+      ...(viewState ? { view: { target: viewState.target, zoom: viewState.zoom } } : {}),
+    });
+  }, [args.store_url, error, loaded, statuses, viewState]);
+
+  const errorCount = Object.values(statuses).reduce((n, s) => n + s.errors.length, 0);
   const status = error
     ? `Failed: ${error}`
     : !loaded
       ? `Opening ${args.store_url}…`
-      : `${loaded.cs ?? 'no coordinate system'} · ${loaded.stack.entries.map((e) => e.id).join(', ') || 'nothing to show'}`;
+      : `${loaded.cs ?? 'no coordinate system'} · ${loaded.stack.entries.map((e) => e.id).join(', ') || 'nothing to show'}${errorCount ? ` · ${errorCount} error(s)` : ''}`;
 
   return (
     <div className="frame">
@@ -118,6 +211,7 @@ function Viewer({ args }: { args: ViewerArgs }) {
           renderStack={loaded.stack}
           viewState={viewState}
           onViewStateChange={setViewState}
+          onEntryStatusChange={onEntryStatusChange}
           style={{ width: '100%', height: '100%' }}
         />
       )}
@@ -131,13 +225,31 @@ if (!rootEl) throw new Error('#root is missing');
 const root = createRoot(rootEl);
 
 const app = new App({ name: 'SpatialData viewer', version: '0.1.0' }, {}, { autoResize: true });
-// The input may omit store_url; the server's default then comes back in the result.
-app.ontoolinput = ({ arguments: input }) => {
+
+// Input and result usually carry the same arguments; render once per distinct set.
+let shownKey = '';
+function show(input: unknown): void {
   const parsed = viewerArgs.safeParse(input ?? {});
-  if (parsed.success) root.render(<Viewer args={parsed.data} />);
-};
-app.ontoolresult = (result) => {
-  const parsed = viewerArgs.safeParse(result.structuredContent);
-  if (parsed.success) root.render(<Viewer args={parsed.data} />);
-};
+  if (!parsed.success) return;
+  const key = JSON.stringify(parsed.data);
+  if (key === shownKey) return;
+  shownKey = key;
+  root.render(<Viewer args={parsed.data} />);
+}
+// The input may omit store_url; the server's default then comes back in the result.
+app.ontoolinput = ({ arguments: input }) => show(input);
+app.ontoolresult = (result) => show(result.structuredContent);
+
+app.registerTool(
+  'get_view',
+  {
+    title: 'Read viewer state',
+    description: 'What the tile is showing: coordinate system, drawn elements, load errors, view.',
+  },
+  async () => ({
+    content: [{ type: 'text', text: lastReport ? reportText(lastReport) : 'Nothing shown yet.' }],
+    ...(lastReport ? { structuredContent: lastReport } : {}),
+  })
+);
+
 await app.connect();

@@ -152,6 +152,8 @@ export interface SpatialCanvasViewerProps {
    * scale bar measures the coordinate system, so without a length there is no scale bar.
    */
   coordinateSystemUnit?: CoordinateSystemUnit;
+  /** Called when a layer's load errors or notices change; `undefined` once it has none. */
+  onEntryStatusChange?: (layerId: string, status: EntryStatus | undefined) => void;
 }
 
 interface AutoFitInput {
@@ -551,6 +553,7 @@ function SpatialCanvasViewerInner({
   vivImagePropsResolver,
   featureColorResolver,
   coordinateSystemUnit,
+  onEntryStatusChange,
 }: SpatialCanvasViewerProps) {
   const [measureRef, { width, height }] = useMeasure();
   const deckRef = useRef<DeckGLRef | null>(null);
@@ -600,6 +603,7 @@ function SpatialCanvasViewerInner({
     vivPassthrough,
     featureColorResolver,
     pickingEnabled,
+    onEntryStatusChange,
     coordinateSystemUnit,
   });
   const hoverPickLayerIds = useMemo(
