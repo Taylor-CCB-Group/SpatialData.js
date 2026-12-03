@@ -82,7 +82,7 @@ async function readView(file: string): Promise<string> {
 }
 
 export function createServer(): McpServer {
-  const server = new McpServer({ name: 'spatialdata-probe', version: '0.1.0' });
+  const server = new McpServer({ name: 'spatialdata', version: '0.1.0' });
 
   registerAppTool(
     server,

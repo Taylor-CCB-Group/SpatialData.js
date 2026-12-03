@@ -55,7 +55,7 @@ const contextEl = element('model-context', HTMLPreElement);
 const callsEl = element('server-calls', HTMLPreElement);
 const modeEl = element('mode', HTMLSpanElement);
 
-const client = new Client({ name: 'spatialdata-probe-harness', version: '0.0.0' });
+const client = new Client({ name: 'spatialdata-embed-harness', version: '0.0.0' });
 await client.connect(new StreamableHTTPClientTransport(new URL(mcpUrl)));
 
 const resource = await client.readResource({ uri: RESOURCE_URI });
@@ -68,7 +68,7 @@ modeEl.textContent = `csp=${cspMode} sandbox=${sandboxMode} · ${mcpUrl}${cspMod
 // With a client, the bridge forwards the View's tools/call to the server itself.
 const bridge = new AppBridge(
   client,
-  { name: 'spatialdata-probe-harness', version: '0.0.0' },
+  { name: 'spatialdata-embed-harness', version: '0.0.0' },
   { serverTools: {}, logging: {}, updateModelContext: { text: {}, structuredContent: {} } },
   { hostContext: { theme: 'light', platform: 'web', displayMode: 'inline' } }
 );

@@ -1,9 +1,9 @@
 {
-  "name": "@spatialdata/mcp-probe",
+  "name": "@spatialdata/embed",
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "MCP App capability probe: what a host's sandboxed iframe allows a SpatialData.js view to do",
+  "description": "SpatialData.js viewer as a single file for host embedding (MCP App tile, anywidget), plus a sandbox capability probe",
   "scripts": {
     "build": "vite build && vite build --config vite.viewer.config.ts && vite build --config vite.widget.config.ts && vite build --config vite.viewer-widget.config.ts && vite build --config vite.server.config.ts",
     "typecheck": "tsc --noEmit",

@@ -1,6 +1,6 @@
 """The SpatialData viewer as an anywidget (marimo, Jupyter).
 
-Build the module first: `pnpm --filter @spatialdata/mcp-probe build`.
+Build the module first: `pnpm --filter @spatialdata/embed build`.
 """
 
 from pathlib import Path
