@@ -1,8 +1,8 @@
 # Embedding SpatialData.js in Claude and other hosts
 
 **Status:** the store-preparation and hosting skills are in [`skills/`](../../skills). The step 1
-probe is built (`apps/mcp-probe` on branch `claude/skills-ui-protocols-widget-2fb871`, not on
-`main`) but has not yet been run in Claude. **Vocabulary:** [CONTEXT.md](../../CONTEXT.md)
+probe is in [`apps/mcp-probe`](../../apps/mcp-probe) and has been run in Claude Desktop, not yet
+in claude.ai or Claude Science. **Vocabulary:** [CONTEXT.md](../../CONTEXT.md)
 (*Render Stack*).
 
 The goal is one embeddable viewer that several hosts mount:
@@ -41,15 +41,24 @@ An MCP App View is one HTML document in a sandboxed iframe. Its CSP comes from t
 ([ext-apps#566](https://github.com/modelcontextprotocol/ext-apps/issues/566),
 [#605](https://github.com/modelcontextprotocol/ext-apps/issues/605)). Against the CSP the spec
 requires by default, the probe harness shows blob workers, WASM compilation and blob `import()`
-blocked, while a declared store origin is reachable. Our codecs and parquet reader are WASM in
-module workers, so if Claude enforces exactly that policy, the single-file build has to change:
+blocked, while a declared store origin is reachable.
+
+Claude Desktop does not apply that default (measured 3 Dec 2026, Electron 45 / Chrome 156, M2 Max).
+The tile runs at `https://<hash>.claudemcpcontent.com` with no meta CSP and no violations, and
+`connectDomains` comes back exactly as declared. Everything the viewer needs passes: WebGL2
+(16384 textures, float colour buffers, float linear filtering), WebGPU, classic and module blob
+workers, WASM on the main thread and inside a module worker, blob `import()`, OffscreenCanvas,
+IndexedDB, Cache Storage and a 512 MB allocation. The public oranus store answers metadata,
+bounded range, shard `HEAD` and the preflighted Parquet suffix range.
+
+So in Desktop the current build, WASM codecs and parquet in module workers, runs as is. Only if
+claude.ai or Claude Science enforce the spec default does the single-file build have to change:
 
 - decode without WASM (pure-JS codecs on the main thread);
 - decode on the MCP server and serve tiles; or
 - wait for the spec to allow WASM.
 
-Run the probe in Claude Science, claude.ai and Desktop before choosing. Claude's production CSP is
-not documented.
+Claude's production CSP is not documented, so this is measured per host.
 
 ## Notebooks: marimo first
 
@@ -88,9 +97,9 @@ Still to measure:
 
 `SharedArrayBuffer` needs a cross-origin-isolated page, and a page can only isolate
 itself. Pages we serve can opt in: the demo, `sdjs serve`, a self-hosted MDV. Hosts we
-embed in cannot. Measured in local marimo and the probe harness, the page is not
-isolated, and Claude's hosts are reported not to be. The probe's `crossOriginIsolated`
-result settles that in each host. So shared memory is an optional fast path, detected
+embed in cannot. Measured in local marimo, the probe harness and Claude Desktop, the page
+is not isolated and `SharedArrayBuffer` is absent; claude.ai and Claude Science are reported
+to be the same. So shared memory is an optional fast path, detected
 at runtime, and the embed build works without it.
 
 That costs little for SpatialData.js today. Decoded chunks already move from worker to
@@ -110,8 +119,8 @@ in embedded hosts it needs a path without it.
 
 ## Steps
 
-1. **Capability probe** (built, unmerged). Next: run it in each Claude surface and record the
-   results here.
+1. **Capability probe** (`apps/mcp-probe`). Claude Desktop is measured; see
+   [What the sandbox allows](#what-the-sandbox-allows). Next: claude.ai and Claude Science.
 2. **Controller and single-file embed build**, with decode fallbacks chosen by step 1. Drive the
    canvas from a `ResizeObserver`; the host resizes tiles.
 3. **CLI and local store server** (built: `packages/cli`, `python/sdjs`, not yet published).
@@ -150,5 +159,6 @@ in embedded hosts it needs a path without it.
   - An opaque origin does not by itself forbid a CORS fetch to localhost. But in the probe
     harness, Chrome blocked localhost fetches from a sandbox without `allow-same-origin`,
     consistent with its local-network restrictions.
-  - Whether Claude's hosts allow it, possibly after a permission prompt, needs testing in
-    each host.
+  - Claude Desktop allows it, with no prompt: from the tile's `claudemcpcontent.com` origin,
+    metadata, bounded and suffix range reads to a declared `localhost` store all pass.
+  - claude.ai and Claude Science are untested.
