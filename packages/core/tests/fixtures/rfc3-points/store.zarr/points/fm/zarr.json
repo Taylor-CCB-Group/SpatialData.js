@@ -1,0 +1,172 @@
+{
+  "attributes": {
+    "encoding-type": "ngff:points",
+    "axes": [
+      "x",
+      "y",
+      "z"
+    ],
+    "coordinateTransformations": [
+      {
+        "type": "identity",
+        "input": {
+          "name": "xyz",
+          "axes": [
+            {
+              "name": "x",
+              "type": "space",
+              "unit": "unit"
+            },
+            {
+              "name": "y",
+              "type": "space",
+              "unit": "unit"
+            },
+            {
+              "name": "z",
+              "type": "space",
+              "unit": "unit"
+            }
+          ]
+        },
+        "output": {
+          "name": "global",
+          "axes": [
+            {
+              "name": "x",
+              "type": "space",
+              "unit": "unit"
+            },
+            {
+              "name": "y",
+              "type": "space",
+              "unit": "unit"
+            },
+            {
+              "name": "z",
+              "type": "space",
+              "unit": "unit"
+            }
+          ]
+        }
+      }
+    ],
+    "spatialdata_attrs": {
+      "feature_key": "gene",
+      "version": "0.3-experimental"
+    },
+    "zarr_conventions": [
+      {
+        "name": "spatial_index",
+        "spec_url": "https://spatialdata-spec.scverse.org/rfcs/0003-tiled-points.html",
+        "description": "Tiled and multiscale points"
+      }
+    ],
+    "spatial_index": {
+      "version": "0.1.0-draft+zarr",
+      "axes": [
+        "x",
+        "y",
+        "z"
+      ],
+      "feature_key": "gene",
+      "levels": [
+        {
+          "origin": [
+            0.0,
+            0.0,
+            -5.0
+          ],
+          "tile_size": [
+            82.29033431927681,
+            82.29033431927681,
+            10.0
+          ],
+          "grid_shape": [
+            13,
+            8,
+            1
+          ],
+          "P": 1.0
+        },
+        {
+          "origin": [
+            0.0,
+            0.0,
+            -5.0
+          ],
+          "tile_size": [
+            164.58066863855362,
+            164.58066863855362,
+            10.0
+          ],
+          "grid_shape": [
+            7,
+            4,
+            1
+          ],
+          "P": 0.25
+        },
+        {
+          "origin": [
+            0.0,
+            0.0,
+            -5.0
+          ],
+          "tile_size": [
+            329.16133727710724,
+            329.16133727710724,
+            10.0
+          ],
+          "grid_shape": [
+            4,
+            2,
+            1
+          ],
+          "P": 0.0625
+        },
+        {
+          "origin": [
+            0.0,
+            0.0,
+            -5.0
+          ],
+          "tile_size": [
+            658.3226745542145,
+            658.3226745542145,
+            10.0
+          ],
+          "grid_shape": [
+            2,
+            1,
+            1
+          ],
+          "P": 0.015625
+        },
+        {
+          "origin": [
+            0.0,
+            0.0,
+            -5.0
+          ],
+          "tile_size": [
+            1316.645349108429,
+            658.3226745542145,
+            10.0
+          ],
+          "grid_shape": [
+            1,
+            1,
+            1
+          ],
+          "P": 0.0078125
+        }
+      ],
+      "spatialdata_extra": {
+        "seed": 0
+      }
+    }
+  },
+  "zarr_format": 3,
+  "node_type": "group"
+}

@@ -1,0 +1,19 @@
+{
+  "attributes": {
+    "zarr_conventions": [
+      {
+        "uuid": "c906c423-56ed-413c-9943-7b2ff52d18f2",
+        "schema_url": "https://raw.githubusercontent.com/scverse/zarr-convention-categorical/refs/tags/v1/schema.json",
+        "spec_url": "https://github.com/scverse/zarr-convention-categorical/blob/v1/README.md",
+        "name": "enum:",
+        "description": "Dictionary-encoded enum array: integer codes indexing into a values array."
+      }
+    ],
+    "enum:ordered": false,
+    "enum:codes": [
+      "codes"
+    ]
+  },
+  "zarr_format": 3,
+  "node_type": "group"
+}
