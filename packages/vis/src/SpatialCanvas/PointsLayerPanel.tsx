@@ -175,7 +175,7 @@ function PointsTilingControl({ config }: { config: PointsLayerConfig }) {
             })
           }
         />
-        Viewport tiles (Morton)
+        Viewport tiles
       </label>
       {enabled && (
         <label style={{ color: '#ccc', fontSize: '12px', display: 'flex', gap: 6 }}>
@@ -193,7 +193,7 @@ function PointsTilingControl({ config }: { config: PointsLayerConfig }) {
         {enabled
           ? tiled
             ? 'Reading row groups for the viewport, at the zoom you are at — no memory cap applies. The feature filter is applied as tiles are read.'
-            : 'This element has no usable Morton index; using the capped preload.'
+            : 'This element has no usable tile index; using the capped preload.'
           : 'Off: showing the first rows of the file up to the memory cap, whatever the viewport. Turn on to read only what you are looking at.'}
       </span>
     </div>
