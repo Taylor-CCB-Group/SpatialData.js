@@ -20,6 +20,7 @@
 import { type ChunkCache, getZarrChunk } from 'zarrextra';
 import * as zarr from 'zarrita';
 import { z } from 'zod';
+import { ByteLruCache } from './memory/byteLruCache.js';
 import type {
   PointsFeatureCatalog,
   PointsZarrTilingMetadata,
@@ -46,6 +47,15 @@ export const POINTS_ZARR_SIDECAR = 'experimental.points-zarr';
  * @experimental
  */
 export const POINTS_ZARR_CACHE_BYTES = 256 * 1024 * 1024;
+
+/**
+ * Bytes of per-feature tile index a points-zarr element keeps, least recently used
+ * dropped first. A gene costs 16 bytes per occupied tile per level, about 160 kB on a
+ * whole-transcriptome section, so this holds a few hundred genes.
+ *
+ * @experimental
+ */
+export const POINTS_ZARR_FEATURE_TILES_CACHE_BYTES = 64 * 1024 * 1024;
 
 const gridSchema = z.object({
   origin: z.tuple([z.number(), z.number()]),
@@ -192,6 +202,12 @@ function memo<K, V>(cache: Map<K, Promise<V>>, key: K, make: () => Promise<V>): 
   return promise;
 }
 
+/** A {@link FeatureTiles} read, sized once it lands. */
+interface FeatureTilesEntry {
+  readonly promise: Promise<FeatureTiles>;
+  bytes: number;
+}
+
 /** First index of an ascending array whose value is >= x. */
 function lowerBound(values: ArrayLike<number>, x: number): number {
   let lo = 0;
@@ -257,7 +273,7 @@ export class PointsZarrSource {
   private readonly arrays = new Map<string, Promise<zarr.Array<zarr.DataType, zarr.Readable>>>();
   private readonly columnMaps = new Map<string, Promise<Map<string, string>>>();
   private readonly featureIndexes = new Map<number, Promise<FeatureIndex>>();
-  private readonly featureTilesCache = new Map<string, Promise<FeatureTiles>>();
+  private readonly featureTilesCache: ByteLruCache<FeatureTilesEntry>;
   private readonly tileIndexes = new Map<number, Promise<TileIndex>>();
   private featureNames: readonly string[] = [];
 
@@ -265,10 +281,15 @@ export class PointsZarrSource {
     root: zarr.Location<zarr.Readable>,
     elementPath: string,
     attrs: z.infer<typeof pointsZarrAttrsSchema>,
-    chunkCache: ChunkCache | undefined
+    chunkCache: ChunkCache | undefined,
+    featureTilesCacheBytes: number
   ) {
     this.root = root;
     this.chunkCache = chunkCache;
+    this.featureTilesCache = new ByteLruCache({
+      maxBytes: featureTilesCacheBytes,
+      sizeOf: (entry) => entry.bytes,
+    });
     this.elementPath = elementPath;
     this.version = attrs['points:version'];
     this.axisNames = attrs.axes;
@@ -309,12 +330,13 @@ export class PointsZarrSource {
    *
    * `chunkCache` holds the decoded chunks of every numeric read, when chunks decode on
    * zarrextra's codec workers; on the main thread no chunk is kept between reads.
+   * `featureTilesCacheBytes` defaults to {@link POINTS_ZARR_FEATURE_TILES_CACHE_BYTES}.
    */
   static async open(
     store: zarr.Readable,
     elementPath: string,
     rawAttrs: unknown,
-    options?: { chunkCache?: ChunkCache }
+    options?: { chunkCache?: ChunkCache; featureTilesCacheBytes?: number }
   ): Promise<PointsZarrSource> {
     const parsed = pointsZarrAttrsSchema.safeParse(rawAttrs);
     if (!parsed.success) {
@@ -332,7 +354,8 @@ export class PointsZarrSource {
       zarr.root(store).resolve(elementPath),
       elementPath,
       parsed.data,
-      options?.chunkCache
+      options?.chunkCache,
+      options?.featureTilesCacheBytes ?? POINTS_ZARR_FEATURE_TILES_CACHE_BYTES
     );
     const columns = await source.columns(source.levels[0].asset, 'feature_major');
     const featurePath = columns.get(source.featureKey);
@@ -632,22 +655,37 @@ export class PointsZarrSource {
   }
 
   private featureTiles(level: number, feature: number): Promise<FeatureTiles> {
-    return memo(this.featureTilesCache, `${level}/${feature}`, async () => {
-      const asset = this.levels[level].asset;
-      const { rows, ptr } = await this.featureIndex(level);
-      const lo = ptr[feature];
-      const hi = ptr[feature + 1];
-      const [tiles, counts] =
-        hi > lo
-          ? await Promise.all([
-              this.readNumbers(`${asset}/index/feature_tile`, lo, hi),
-              this.readNumbers(`${asset}/index/feature_tile_count`, lo, hi),
-            ])
-          : [[], []];
-      const cum = new Float64Array(counts.length + 1);
-      for (let i = 0; i < counts.length; i++) cum[i + 1] = cum[i] + counts[i];
-      return { tiles: Float64Array.from(tiles), cum, start: rows[feature] };
-    });
+    const key = `${level}/${feature}`;
+    const cached = this.featureTilesCache.get(key);
+    if (cached) return cached.promise;
+    // Sized at zero while in flight; a read that is evicted still settles for its callers.
+    const entry: FeatureTilesEntry = { promise: this.readFeatureTiles(level, feature), bytes: 0 };
+    this.featureTilesCache.set(key, entry);
+    entry.promise.then(
+      ({ tiles, cum }) => {
+        entry.bytes = tiles.byteLength + cum.byteLength;
+        this.featureTilesCache.recountIf(key, entry);
+      },
+      () => this.featureTilesCache.deleteIf(key, entry)
+    );
+    return entry.promise;
+  }
+
+  private async readFeatureTiles(level: number, feature: number): Promise<FeatureTiles> {
+    const asset = this.levels[level].asset;
+    const { rows, ptr } = await this.featureIndex(level);
+    const lo = ptr[feature];
+    const hi = ptr[feature + 1];
+    const [tiles, counts] =
+      hi > lo
+        ? await Promise.all([
+            this.readNumbers(`${asset}/index/feature_tile`, lo, hi),
+            this.readNumbers(`${asset}/index/feature_tile_count`, lo, hi),
+          ])
+        : [[], []];
+    const cum = new Float64Array(counts.length + 1);
+    for (let i = 0; i < counts.length; i++) cum[i + 1] = cum[i] + counts[i];
+    return { tiles: Float64Array.from(tiles), cum, start: rows[feature] };
   }
 
   private tileIndex(level: number): Promise<TileIndex> {
