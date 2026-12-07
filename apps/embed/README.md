@@ -89,8 +89,10 @@ Set `PROBE_RESULTS=<file>` to have the kernel write the results as JSON.
 (`setInput`, `getState`, `subscribe`). Two thin hosts wrap it, each built to one self-contained
 file with workers and WASM inlined:
 
-- `src/viewer/mcp.tsx` → `dist/viewer.html`, the `show_spatialdata` tile. Its state goes to the
-  model context, and the agent can read it with `get_view`. In the harness: `?view=viewer&store=<url>`.
+- `src/viewer/mcp.tsx` → `dist/viewer.html`, the `show_spatialdata` tile, served by
+  [`packages/mcp`](../../packages/mcp). Its state goes to the model context, and the agent can
+  read it with `get_view`. In the harness: `?view=viewer&store=<path>`, with that server
+  running as `--http 3001`.
 - `src/viewer/widget.tsx` → `dist/viewer-widget.js`, the anywidget behind
   `notebook/spatialdata_viewer.py` (`SpatialDataViewer`). Its state syncs to the `state` trait.
 

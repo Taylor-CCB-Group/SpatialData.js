@@ -5,28 +5,57 @@
  */
 import type { Device } from '@luma.gl/core';
 import { webgpuAdapter } from '@luma.gl/webgpu';
-import { readZarr, type SpatialData } from '@spatialdata/core';
+import {
+  disableParquetWorker,
+  enableParquetWorker,
+  readZarr,
+  type SpatialData,
+} from '@spatialdata/core';
 import ParquetWorker from '@spatialdata/core/parquet-worker?worker&inline';
 import {
   type EntryStatus,
   ensureWorkers,
+  getChunkCache,
   type RenderStack,
   type RenderStackSpatialEntry,
   SpatialCanvasViewer,
   type ViewState,
 } from '@spatialdata/vis';
-import { type CSSProperties, useCallback, useEffect, useMemo, useState } from 'react';
+import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import codecWorkerSource from 'zarrextra/codec-worker?raw';
+import { disableWorkerChunkDecode, enableWorkerChunkDecode } from 'zarrextra/workers';
 import { z } from 'zod';
 
 // Every host gets one file, so workers start from inlined code rather than sibling files.
-ensureWorkers({
-  codec: {
-    workerUrl: URL.createObjectURL(new Blob([codecWorkerSource], { type: 'text/javascript' })),
-  },
-  parquet: { createWorker: () => new ParquetWorker() },
-});
+const codecWorkerUrl = URL.createObjectURL(
+  new Blob([codecWorkerSource], { type: 'text/javascript' })
+);
+const createParquetWorker = () => new ParquetWorker();
+let workers: 'unstarted' | 'running' | 'stopped' = 'unstarted';
+
+function startWorkers(): void {
+  if (workers === 'unstarted') {
+    ensureWorkers({
+      codec: { workerUrl: codecWorkerUrl },
+      parquet: { createWorker: createParquetWorker },
+    });
+  } else if (workers === 'stopped') {
+    // `ensureWorkers` only ever starts them once.
+    enableWorkerChunkDecode({ workerUrl: codecWorkerUrl, cache: getChunkCache() });
+    enableParquetWorker({ createWorker: createParquetWorker });
+  }
+  workers = 'running';
+}
+
+/** Ends the workers, with their WASM heaps, and drops the decoded chunks. */
+function stopWorkers(): void {
+  if (workers !== 'running') return;
+  disableWorkerChunkDecode();
+  disableParquetWorker();
+  getChunkCache()?.clear();
+  workers = 'stopped';
+}
 
 export const viewerInput = z.object({
   store_url: z.string(),
@@ -58,6 +87,10 @@ export interface ViewerController {
   /** Show a store; a repeat of the current input is ignored. */
   setInput(input: ViewerInput): void;
   getState(): ViewerState | undefined;
+  /** Give up the data, workers and GPU device, offering a button that calls `onShow`. */
+  release(onShow: () => void): void;
+  /** Open the current input again after `release`. */
+  resume(): void;
   /** Called once state has been still for a moment, so pan and zoom don't flood hosts. */
   subscribe(listener: (state: ViewerState) => void): () => void;
   destroy(): void;
@@ -162,6 +195,15 @@ type Loaded = { sd: SpatialData; cs: string | null; stack: RenderStack };
 
 // Inline rather than a stylesheet: in marimo the widget lives in a shadow root.
 const frameStyle: CSSProperties = { position: 'relative', height: '100%', background: '#000' };
+const pausedStyle: CSSProperties = {
+  display: 'flex',
+  gap: 12,
+  alignItems: 'center',
+  justifyContent: 'center',
+  height: '100%',
+  color: '#ddd',
+  font: '13px system-ui, sans-serif',
+};
 const statusStyle: CSSProperties = {
   position: 'absolute',
   left: 0,
@@ -205,9 +247,23 @@ function Viewer({
     };
   }, [backend]);
 
+  // deck leaves the device it made alive, so destroy it once its canvas has gone.
+  const device = useRef<Device | null>(null);
+  useEffect(
+    () => () => {
+      const gone = device.current;
+      device.current = null;
+      setTimeout(() => gone?.destroy(), 0);
+    },
+    [choice?.backend]
+  );
+
   // Stable per backend: deck creates its device once, from the first deckProps it sees.
   const deckProps = useMemo(() => {
-    const onDeviceInitialized = (device: Device) => setDeviceType(device.type);
+    const onDeviceInitialized = (created: Device) => {
+      device.current = created;
+      setDeviceType(created.type);
+    };
     return choice?.backend === 'webgpu'
       ? { deviceProps: { type: 'webgpu' as const, adapters: [webgpuAdapter] }, onDeviceInitialized }
       : { onDeviceInitialized };
@@ -321,18 +377,52 @@ export function createViewer(el: HTMLElement): ViewerController {
     }, 500);
   };
 
+  let backend: ViewerInput['backend'];
+  let onShow: (() => void) | null = null;
+
+  const render = () => {
+    if (onShow) {
+      root.render(
+        <div style={frameStyle}>
+          <div style={pausedStyle}>
+            <span>Paused to save memory{data ? `: ${data.store_url.split('/').pop()}` : ''}</span>
+            <button type="button" onClick={onShow}>
+              Show
+            </button>
+          </div>
+        </div>
+      );
+    } else if (data) {
+      startWorkers();
+      root.render(<Viewer input={data} backend={backend} onState={onState} />);
+    }
+  };
+
   return {
     setInput(input) {
       const key = JSON.stringify(input);
       if (key === inputKey) return;
       inputKey = key;
-      const { backend, ...nextData } = input;
+      const { backend: nextBackend, ...nextData } = input;
+      backend = nextBackend;
       const nextDataKey = JSON.stringify(nextData);
       if (!data || nextDataKey !== dataKey) {
         data = nextData;
         dataKey = nextDataKey;
       }
-      root.render(<Viewer input={data} backend={backend} onState={onState} />);
+      render();
+    },
+    release(show) {
+      clearTimeout(timer);
+      state = undefined;
+      onShow = show;
+      render();
+      // After React has unmounted the canvas, which still talks to the workers.
+      setTimeout(stopWorkers, 0);
+    },
+    resume() {
+      onShow = null;
+      render();
     },
     getState: () => state,
     subscribe(listener) {

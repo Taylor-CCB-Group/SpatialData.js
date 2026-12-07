@@ -13,7 +13,7 @@ import type { Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { isServablePath, resolveServedRoot } from '../src/catalog.ts';
+import { findStores, isServablePath, resolveServedRoot } from '../src/catalog.ts';
 import { createStoreServer, parseRange } from '../src/server.ts';
 
 let dir: string;
@@ -119,6 +119,22 @@ describe('catalog', () => {
       expect((await fetch(`${single.base}/stores/data/project/c.zarr.zip`)).status).toBe(404);
     } finally {
       single.server.close();
+    }
+  });
+});
+
+describe.runIf(process.platform === 'darwin')('searching a home folder', () => {
+  it('skips ~/Library', async () => {
+    const home = await mkdtemp(join(tmpdir(), 'sdjs-home-'));
+    await mkdir(join(home, 'Library', 'app.zarr'), { recursive: true });
+    await mkdir(join(home, 'data', 'a.zarr'), { recursive: true });
+    const previous = process.env.HOME;
+    process.env.HOME = home;
+    try {
+      expect(await findStores({ dir: home })).toEqual(['data/a.zarr']);
+    } finally {
+      process.env.HOME = previous;
+      await rm(home, { recursive: true });
     }
   });
 });

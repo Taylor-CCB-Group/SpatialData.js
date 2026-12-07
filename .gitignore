@@ -62,3 +62,4 @@ python/sdjs/.venv/
 
 # marimo session caches
 __marimo__/
+packages/mcp/app/

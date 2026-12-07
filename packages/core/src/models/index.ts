@@ -655,6 +655,11 @@ export class ShapesElement extends AbstractSpatialElement<'shapes', ShapesAttrs>
     return this.attrs.coordinateTransformations;
   }
 
+  /** Number of shapes, from the parquet footer. Zarr-array shapes are not counted. */
+  getParquetRowCount() {
+    return this.vShapes.getShapesParquetRowCount(`shapes/${this.key}`);
+  }
+
   /**
    * Load polygon geometry data.
    */

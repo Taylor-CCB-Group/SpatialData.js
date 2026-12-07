@@ -6,6 +6,16 @@
   "bin": {
     "sdjs": "./dist/cli.js"
   },
+  "exports": {
+    "./server": {
+      "types": "./dist/server.d.ts",
+      "default": "./dist/server.js"
+    },
+    "./catalog": {
+      "types": "./dist/catalog.d.ts",
+      "default": "./dist/catalog.js"
+    }
+  },
   "files": [
     "dist",
     "app"

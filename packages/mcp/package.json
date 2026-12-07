@@ -1,0 +1,48 @@
+{
+  "name": "@spatialdata/mcp",
+  "version": "0.0.0",
+  "private": true,
+  "description": "MCP server that shows local SpatialData stores in Claude and other MCP Apps hosts",
+  "type": "module",
+  "bin": {
+    "spatialdata-mcp": "./dist/main.js"
+  },
+  "files": [
+    "dist",
+    "app"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "rm -rf dist app && tsc -p tsconfig.json && node scripts/copy-view.mjs",
+    "typecheck": "tsc -p tsconfig.typecheck.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/ext-apps": "^2.0.3",
+    "@modelcontextprotocol/node": "^2.1.1",
+    "@modelcontextprotocol/server": "^2.3.1",
+    "@spatialdata/cli": "workspace:*",
+    "@spatialdata/core": "workspace:*",
+    "zarrextra": "workspace:*",
+    "zod": "^4.2.0"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "^2.3.1",
+    "@spatialdata/embed": "workspace:*",
+    "@types/node": "catalog:",
+    "@typescript/native": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "engines": {
+    "node": ">=22.12"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Taylor-CCB-Group/SpatialData.js.git",
+    "directory": "packages/mcp"
+  }
+}

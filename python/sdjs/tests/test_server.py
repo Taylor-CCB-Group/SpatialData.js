@@ -184,3 +184,11 @@ def test_serves_on_ipv6_loopback(tmp_path):
         assert status == 200 and json.loads(body)["stores"][0]["path"] == "a.zarr"
     finally:
         server.shutdown()
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="~/Library is macOS")
+def test_searching_a_home_folder_skips_library(tmp_path, monkeypatch):
+    (tmp_path / "Library" / "app.zarr").mkdir(parents=True)
+    (tmp_path / "data" / "a.zarr").mkdir(parents=True)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    assert find_stores(resolve_served_root(tmp_path)) == ["data/a.zarr"]
