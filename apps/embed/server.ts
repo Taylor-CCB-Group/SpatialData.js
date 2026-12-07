@@ -17,7 +17,6 @@ const viewCandidates = (file: string) => [
   path.join(HERE, '..', file),
 ];
 const RESOURCE_URI = 'ui://spatialdata/probe.html';
-const VIEWER_URI = 'ui://spatialdata/viewer.html';
 
 /**
  * A public HTTPS store (the demo's default) and a loopback one (`pnpm test:server`):
@@ -139,54 +138,7 @@ export function createServer(): McpServer {
     })
   );
 
-  registerAppTool(
-    server,
-    'show_spatialdata',
-    {
-      title: 'Show SpatialData store',
-      description:
-        'Open a tile that renders a SpatialData .zarr store with SpatialData.js: by default ' +
-        'the first image and every labels and shapes element in one coordinate system. ' +
-        'Points are only drawn when named in `elements`.',
-      inputSchema: z.object({
-        store_url: z
-          .string()
-          .url()
-          .describe('Store URL; its origin must be allowlisted. Defaults to a public demo store.')
-          .optional(),
-        coordinate_system: z
-          .string()
-          .describe("Defaults to 'global', else the first one found.")
-          .optional(),
-        elements: z
-          .array(z.string())
-          .describe('Element keys to draw instead of the default selection.')
-          .optional(),
-        backend: z
-          .enum(['webgpu', 'webgl'])
-          .describe('Defaults to WebGPU, falling back to WebGL where there is no adapter.')
-          .optional(),
-      }),
-      _meta: { ui: { resourceUri: VIEWER_URI } },
-    },
-    async ({ store_url, coordinate_system, elements, backend }) => {
-      const storeUrl = store_url ?? defaultStoreUrls()[0];
-      const blocked = !connectDomains().includes(new URL(storeUrl).origin);
-      const text = blocked
-        ? `${new URL(storeUrl).origin} is not in the tile's connect-src; restart the server with STORE_ORIGINS including it.`
-        : `Showing ${storeUrl}.`;
-      return {
-        content: [{ type: 'text', text }],
-        structuredContent: { store_url: storeUrl, coordinate_system, elements, backend },
-      };
-    }
-  );
-
-  for (const [name, uri, file] of [
-    ['SpatialData probe view', RESOURCE_URI, 'mcp-app.html'],
-    ['SpatialData viewer', VIEWER_URI, 'viewer.html'],
-  ] as const)
-    registerView(server, name, uri, file);
+  registerView(server, 'SpatialData probe view', RESOURCE_URI, 'mcp-app.html');
 
   return server;
 }

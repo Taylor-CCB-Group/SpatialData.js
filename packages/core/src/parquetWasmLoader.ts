@@ -166,11 +166,11 @@ async function initializeParquetModule(module: unknown) {
   // browser stubs, so this branch could not have worked there regardless.)
   const moduleUrl: unknown = import.meta.url;
   if (isNodeRuntime && typeof initSync === 'function' && typeof moduleUrl === 'string') {
-    const [{ readFileSync }, { fileURLToPath }, { dirname, join }] = await Promise.all([
-      import('node:fs'),
-      import('node:url'),
-      import('node:path'),
-    ]);
+    // Not `import('node:fs')`: the library build swaps `node:*` imports for empty
+    // browser stubs, and leaving them external would break browser bundlers.
+    const { readFileSync } = process.getBuiltinModule('node:fs');
+    const { fileURLToPath } = process.getBuiltinModule('node:url');
+    const { dirname, join } = process.getBuiltinModule('node:path');
     const wasmPath = join(
       dirname(fileURLToPath(moduleUrl)),
       '../vendor/parquet-wasm/parquet_wasm_bg.wasm'

@@ -138,7 +138,9 @@ in embedded hosts it needs a path without it.
    - **Naming.** PyPI `sdjs` is free. npm will refuse unscoped `sdjs` as too close to
      `sd.js`, so the npm package is `@spatialdata/cli` with an `sdjs` bin
      (`npx @spatialdata/cli serve`).
-4. **MCP server, skill and plugin.**
+4. **MCP server, skill and plugin.** The server is started in [`packages/mcp`](../../packages/mcp)
+   (unpublished): `list_stores`, `describe_store`, and `show_spatialdata` on a path or an allowed
+   URL. Next: a render stack and view state as input, the plugin, and publishing.
    - Server tools:
      - `describe_store` (read with core in Node, list elements, coordinate systems and table
        columns);

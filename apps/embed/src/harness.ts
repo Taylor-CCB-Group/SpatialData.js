@@ -13,7 +13,8 @@ import { AppBridge, PostMessageTransport } from '@modelcontextprotocol/ext-apps/
 import { z } from 'zod';
 
 const params = new URLSearchParams(location.search);
-// `?view=viewer` hosts the show_spatialdata tile instead of the probe; `store=` is its store_url.
+// `?view=viewer` hosts the show_spatialdata tile instead of the probe; `store=` names a store,
+// and the server is packages/mcp run with `--http 3001`.
 const isViewer = params.get('view') === 'viewer';
 const RESOURCE_URI = isViewer ? 'ui://spatialdata/viewer.html' : 'ui://spatialdata/probe.html';
 const TOOL = isViewer ? 'show_spatialdata' : 'open_spatial_probe';
@@ -87,7 +88,7 @@ bridge.oninitialized = async () => {
     storeUrls.length === 0
       ? {}
       : isViewer
-        ? { store_url: storeUrls[0] }
+        ? { store: storeUrls[0] }
         : { store_urls: storeUrls };
   void bridge.sendToolInput({ arguments: args });
   const result = await client.callTool({ name: TOOL, arguments: args });
