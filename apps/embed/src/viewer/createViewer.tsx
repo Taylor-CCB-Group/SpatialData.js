@@ -196,6 +196,7 @@ function Viewer({
     let cancelled = false;
     setChoice(null);
     setDeviceType(null);
+    setStatuses({});
     void chooseBackend(backend).then((c) => {
       if (!cancelled) setChoice(c);
     });

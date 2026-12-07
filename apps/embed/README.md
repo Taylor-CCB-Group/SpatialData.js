@@ -95,5 +95,6 @@ file with workers and WASM inlined:
   `notebook/spatialdata_viewer.py` (`SpatialDataViewer`). Its state syncs to the `state` trait.
 
 ```bash
+pnpm --filter @spatialdata/embed build
 cd apps/embed/notebook && uvx --with anywidget marimo edit viewer.py
 ```
