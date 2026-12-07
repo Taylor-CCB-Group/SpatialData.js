@@ -76,14 +76,14 @@ def find_stores(root: ServedRoot, max_depth: int = 8) -> list[str]:
             seen.add(library)
 
     def walk(directory: Path, rel: list[str], depth: int) -> None:
-        try:
-            real = os.path.realpath(directory)
-            names = sorted(os.listdir(directory))
-        except OSError:
-            return
+        real = os.path.realpath(directory)
         if real in seen:
             return
         seen.add(real)
+        try:
+            names = sorted(os.listdir(directory))
+        except OSError:
+            return
         for name in names:
             if _skipped(name):
                 continue

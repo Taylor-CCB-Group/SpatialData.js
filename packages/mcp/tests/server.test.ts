@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -68,6 +69,30 @@ describe('stores', () => {
     expect(await view.opened(3, 'c', 2)).toEqual({ open: ['c', 'b'], pausing: ['a'] });
     await view.report({ viewer: 1, paused: false });
     expect(await view.opened(4, 'd', 2)).toEqual({ open: ['d', 'a'], pausing: ['c', 'b'] });
+  });
+
+  it('says so when another program holds its port', async () => {
+    const mine = await openStores(join(dir, 'root', 'run 1'), [], state);
+    const port = Number(new URL(mine.origins[0]).port);
+    mine.close();
+    const other = createServer((_, res) => res.end('hello'));
+    await new Promise<void>((done) => other.listen(port, '127.0.0.1', done));
+    const blocked = await openStores(join(dir, 'root', 'run 1'), [], state);
+    try {
+      await expect(blocked.urlFor('a.zarr')).rejects.toThrow(/in use by another program/);
+    } finally {
+      blocked.close();
+      other.close();
+      other.closeAllConnections();
+    }
+  });
+
+  it('keeps every viewer when instances record at once', async () => {
+    const shared = join(dir, 'concurrent');
+    await Promise.all(
+      Array.from({ length: 8 }, (_, i) => viewStateIn(shared).opened(i + 1, `s${i}`, 20))
+    );
+    expect(await viewStateIn(shared).openStores()).toHaveLength(8);
   });
 
   it('refuses paths outside the root, non-stores and unlisted origins', async () => {

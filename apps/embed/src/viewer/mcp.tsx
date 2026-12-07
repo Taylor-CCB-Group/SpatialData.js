@@ -27,9 +27,11 @@ function report(state?: Record<string, unknown>): void {
   const key = JSON.stringify(message);
   if (key === reported) return;
   reported = key;
-  app
-    .callServerTool({ name: 'report_view', arguments: message })
-    .catch((e: unknown) => console.warn('report_view failed', e));
+  app.callServerTool({ name: 'report_view', arguments: message }).catch((e: unknown) => {
+    // So the next state, even an identical one after a pan, sends it again.
+    if (reported === key) reported = '';
+    console.warn('report_view failed', e);
+  });
 }
 
 function updateContext(text: string, structuredContent?: Record<string, unknown>): void {

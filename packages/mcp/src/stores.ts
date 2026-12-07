@@ -1,5 +1,5 @@
-import { createHmac, randomBytes } from 'node:crypto';
-import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { createHmac, randomBytes, randomUUID } from 'node:crypto';
+import { link, mkdir, readFile, stat, unlink, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import {
@@ -26,11 +26,17 @@ export const DEFAULT_STATE_DIR = join(homedir(), '.spatialdata-mcp');
 async function secret(stateDir: string): Promise<string> {
   await mkdir(stateDir, { recursive: true, mode: 0o700 });
   const path = join(stateDir, 'secret');
-  await writeFile(path, randomBytes(32).toString('hex'), { flag: 'wx', mode: 0o600 }).catch(
-    (error: NodeJS.ErrnoException) => {
-      if (error.code !== 'EEXIST') throw error;
-    }
-  );
+  // Written elsewhere and linked into place, so an instance starting at the same moment
+  // never reads a half-written one.
+  const draft = join(stateDir, `secret.${randomUUID()}`);
+  await writeFile(draft, randomBytes(32).toString('hex'), { mode: 0o600 });
+  try {
+    await link(draft, path);
+  } catch (error) {
+    if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) throw error;
+  } finally {
+    await unlink(draft);
+  }
   return readFile(path, 'utf8');
 }
 
@@ -58,14 +64,26 @@ export async function openStores(
   const remote = allowedOrigins.map((origin) => new URL(origin).origin);
   const server = createStoreServer({ root, token, appDir: null, loopbackOnly: true });
 
+  /** Whether the port's owner serves our token, which only the same root and secret give. */
+  const heldBySibling = async () => {
+    const response = await fetch(`${local}${storesPrefix(token)}probe`, {
+      signal: AbortSignal.timeout(2000),
+    }).catch(() => null);
+    // The store server sends CORS headers under its own token only.
+    return response?.headers.get('access-control-expose-headers')?.includes('ETag') ?? false;
+  };
+
   const listen = () =>
     new Promise<void>((done, fail) => {
       if (server.listening) return done();
       const onError = (error: NodeJS.ErrnoException) => {
         server.off('listening', onListening);
-        // A sibling instance has it.
-        if (error.code === 'EADDRINUSE') done();
-        else fail(error);
+        if (error.code !== 'EADDRINUSE') return fail(error);
+        heldBySibling().then((sibling) =>
+          sibling
+            ? done()
+            : fail(new Error(`Port ${port} is in use by another program, so no store is served.`))
+        );
       };
       const onListening = () => {
         server.off('error', onError);
@@ -83,7 +101,8 @@ export async function openStores(
     });
     return pending;
   };
-  await ensureServing();
+  // A taken port is reported by `urlFor`, rather than stopping the server from starting.
+  await ensureServing().catch((error: unknown) => console.error(String(error)));
   const takeOver = setInterval(() => void ensureServing().catch(() => {}), 2000);
   takeOver.unref();
 
