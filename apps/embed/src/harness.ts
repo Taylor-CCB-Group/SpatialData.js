@@ -85,11 +85,7 @@ bridge.onsizechange = ({ height }) => {
 };
 bridge.oninitialized = async () => {
   const args =
-    storeUrls.length === 0
-      ? {}
-      : isViewer
-        ? { store: storeUrls[0] }
-        : { store_urls: storeUrls };
+    storeUrls.length === 0 ? {} : isViewer ? { store: storeUrls[0] } : { store_urls: storeUrls };
   void bridge.sendToolInput({ arguments: args });
   const result = await client.callTool({ name: TOOL, arguments: args });
   callsEl.textContent += `${TOOL} → ${JSON.stringify(result.content)}\n`;

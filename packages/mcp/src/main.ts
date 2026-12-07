@@ -3,7 +3,8 @@ import { parseArgs } from 'node:util';
 import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
 import { startHttp } from './http.ts';
 import { createServer } from './server.ts';
-import { openStores } from './stores.ts';
+import { DEFAULT_STATE_DIR, openStores } from './stores.ts';
+import { viewStateIn } from './viewState.ts';
 
 const USAGE = `spatialdata-mcp [folder] [--allow-origin <origin>]... [--http <port>]
 
@@ -28,10 +29,11 @@ if (values.help || positionals.length > 1) {
 console.log = console.info = console.debug = console.error;
 
 const stores = await openStores(positionals[0] ?? '.', values['allow-origin']);
+const view = viewStateIn(DEFAULT_STATE_DIR);
 if (values.http) {
-  startHttp(stores, Number(values.http));
+  startHttp(stores, view, Number(values.http));
 } else {
-  await createServer(stores).connect(new StdioServerTransport());
+  await createServer(stores, view).connect(new StdioServerTransport());
   // The store server would otherwise keep the process alive after the host goes.
   process.stdin.on('end', () => {
     stores.close();

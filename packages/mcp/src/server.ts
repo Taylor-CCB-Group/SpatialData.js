@@ -8,6 +8,7 @@ import { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { describeStore } from './describe.ts';
 import type { Stores } from './stores.ts';
+import { tileState, type ViewStateStore } from './viewState.ts';
 
 const VIEWER_URI = 'ui://spatialdata/viewer.html';
 // app/ sits beside both src/ and dist/.
@@ -22,7 +23,7 @@ const reply = (value: Record<string, unknown>) => ({
   structuredContent: value,
 });
 
-export function createServer(stores: Stores): McpServer {
+export function createServer(stores: Stores, view: ViewStateStore): McpServer {
   const server = new McpServer({ name: 'spatialdata', version: '0.0.0' });
 
   server.registerTool(
@@ -76,11 +77,55 @@ export function createServer(stores: Stores): McpServer {
     },
     async ({ store: name, coordinate_system, elements, backend }) => {
       const store_url = await stores.urlFor(name);
+      await view.expect(store_url);
       return {
-        content: [{ type: 'text', text: `Showing ${name}.` }],
+        content: [
+          {
+            type: 'text',
+            text:
+              `Opening a viewer on ${name}. This does not mean it loaded: ` +
+              'call viewer_status to find out what it is showing, or why it failed.',
+          },
+        ],
         // The tile reads its input from here: it needs the URL, not the name.
         structuredContent: { store_url, coordinate_system, elements, backend },
       };
+    }
+  );
+
+  server.registerTool(
+    'viewer_status',
+    {
+      title: 'Check the viewer',
+      description:
+        'What the viewer from the last show_spatialdata call is showing, or its error. ' +
+        'Waits while it is still opening.',
+      inputSchema: z.object({}),
+      annotations: { readOnlyHint: true },
+    },
+    async () => {
+      const state = await view.settled(20_000);
+      if (state) return reply(state);
+      return reply({
+        phase: 'unknown',
+        note: 'The viewer has not reported. It may not have been drawn by this host.',
+      });
+    }
+  );
+
+  // Hidden from the model: the tile calls this.
+  registerAppTool(
+    server,
+    'report_view',
+    {
+      title: 'Report viewer state',
+      description: 'Called by the viewer tile to record what it is showing.',
+      inputSchema: z.object({ state: tileState }),
+      _meta: { ui: { resourceUri: VIEWER_URI, visibility: ['app'] } },
+    },
+    async ({ state }) => {
+      await view.report(state);
+      return { content: [{ type: 'text', text: 'Recorded.' }] };
     }
   );
 

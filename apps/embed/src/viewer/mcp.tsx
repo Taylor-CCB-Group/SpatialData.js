@@ -16,7 +16,28 @@ function show(input: unknown): void {
 app.ontoolinput = ({ arguments: input }) => show(input);
 app.ontoolresult = (result) => show(result.structuredContent);
 
+// A fetch the host's CSP refuses only says "Failed to fetch"; this says why.
+const blocked = new Set<string>();
+document.addEventListener('securitypolicyviolation', (event) => {
+  blocked.add(`${event.violatedDirective} blocked ${event.blockedURI}`);
+});
+
+let reported = '';
 viewer.subscribe((state) => {
+  // So a server can answer the model in the same turn; model context only arrives with the
+  // user's next message. Not on every pan: only when what loaded or failed changes.
+  const outcome = {
+    ...state,
+    view: undefined,
+    ...(blocked.size > 0 ? { blocked: [...blocked] } : {}),
+  };
+  const key = JSON.stringify(outcome);
+  if (key !== reported) {
+    reported = key;
+    app
+      .callServerTool({ name: 'report_view', arguments: { state: outcome } })
+      .catch((e: unknown) => console.warn('report_view failed', e));
+  }
   app
     .updateModelContext({
       content: [{ type: 'text', text: describeState(state) }],

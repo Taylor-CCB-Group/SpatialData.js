@@ -6,7 +6,8 @@ Shows local SpatialData stores in Claude and other MCP Apps hosts. Not published
 | --- | --- |
 | `list_stores` | the `.zarr` and `.zarr.zip` stores under the folder the server was given |
 | `describe_store` | coordinate systems, elements and tables |
-| `show_spatialdata` | opens the viewer tile; the host can ask it what it is showing (`get_view`) |
+| `show_spatialdata` | opens the viewer tile |
+| `viewer_status` | what that tile is showing, or why it failed |
 
 In Claude Desktop, add to `claude_desktop_config.json` and restart:
 
@@ -21,7 +22,9 @@ In Claude Desktop, add to `claude_desktop_config.json` and restart:
 }
 ```
 
-The server serves only that folder, on a loopback port under a random path. Stores on the web
+The server serves only that folder, on a loopback port under an unguessable path. Both are
+fixed per folder (from a secret in `~/.spatialdata-mcp`), because a host may run several
+instances and mix them. Stores on the web
 need `--allow-origin https://host`. `--http <port>` serves MCP over loopback HTTP instead of
 stdio, which the harness in `apps/embed` uses (`?view=viewer&store=<path>`).
 
