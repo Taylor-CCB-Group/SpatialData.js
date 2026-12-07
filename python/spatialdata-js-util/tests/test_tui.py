@@ -84,8 +84,11 @@ async def _run_to_report(pilot, timeout: float = 120.0) -> VerifyReportScreen:
     loop = asyncio.get_running_loop()
     deadline = loop.time() + timeout
     while loop.time() < deadline:
-        if isinstance(pilot.app.screen, VerifyReportScreen):
-            return pilot.app.screen
+        screen = pilot.app.screen
+        # Mounted, not just current: leaving the test before on_mount runs races app
+        # shutdown, which can remove the report's buttons first.
+        if isinstance(screen, VerifyReportScreen) and screen.is_mounted:
+            return screen
         await pilot.pause()
         await asyncio.sleep(0.05)
     raise AssertionError(
