@@ -238,7 +238,6 @@ export class PointsSpatialIndexSource {
   private readonly arrays = new Map<string, Promise<zarr.Array<zarr.DataType, zarr.Readable>>>();
   private readonly small = new Map<string, Promise<Float64Array | string[]>>();
   private readonly tileOffsetsCache = new Map<number, Promise<Float64Array>>();
-  private readonly featureTilePtrs = new Map<number, Promise<ArrayLike<number>>>();
   private readonly featureTilesCache: ByteLruCache<FeatureTilesEntry>;
   private readonly columnMaps = new Map<Table, Map<string, string>>();
   private featureNames: readonly string[] = [];
@@ -516,10 +515,10 @@ export class PointsSpatialIndexSource {
     const whole = await this.occupiedArea(0);
     const grids = this.featureTileGrids;
     if (!grids) return () => whole;
-    const ptr = await this.featureTilePtr(0);
     const { tileX, tileY } = this.levels[grids[0]];
+    const spans = await Promise.all(selection.map((f) => this.featureTileSpan(0, f)));
     const areas = new Map(
-      selection.map((f) => [f, Math.max(1, ptr[f + 1] - ptr[f]) * tileX * tileY])
+      selection.map((f, i) => [f, Math.max(1, spans[i][1] - spans[i][0]) * tileX * tileY])
     );
     return (feature) => areas.get(feature) ?? whole;
   }
@@ -686,18 +685,15 @@ export class PointsSpatialIndexSource {
     return entry.promise;
   }
 
-  /** Each feature's first entry in a band's feature-tile index: n_features + 1 integers. */
-  private featureTilePtr(band: number): Promise<ArrayLike<number>> {
-    return memo(this.featureTilePtrs, band, () =>
-      this.readNumbers(`${FEATURE_TILES_GROUP}/${band}/ptr`)
-    );
+  /** A feature's entries `[lo, hi)` in a band's feature-tile index: two integers of `ptr`. */
+  private async featureTileSpan(band: number, feature: number): Promise<[number, number]> {
+    const ptr = await this.readNumbers(`${FEATURE_TILES_GROUP}/${band}/ptr`, feature, feature + 2);
+    return [ptr[0], ptr[1]];
   }
 
   private async readFeatureTiles(band: number, feature: number): Promise<FeatureTiles> {
     const base = `${FEATURE_TILES_GROUP}/${band}`;
-    const ptr = await this.featureTilePtr(band);
-    const lo = ptr[feature];
-    const hi = ptr[feature + 1];
+    const [lo, hi] = await this.featureTileSpan(band, feature);
     const [tiles, counts] =
       hi > lo
         ? await Promise.all([

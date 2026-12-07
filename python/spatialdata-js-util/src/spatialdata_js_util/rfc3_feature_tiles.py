@@ -119,8 +119,9 @@ def add_feature_tiles(
         np.add.at(ptr, feats + 1, 1)
         ptr = np.cumsum(ptr)
         band = out.require_group(str(lv))
-        chunk = (max(1, min(len(tiles), 1_048_576)),)
-        band.create_array("ptr", data=ptr, chunks=(max(1, min(len(ptr), 1_048_576)),), overwrite=True)
+        # small chunks: a reader fetches one feature's pointers and entries, not the whole band
+        chunk = (max(1, min(len(tiles), 65_536)),)
+        band.create_array("ptr", data=ptr, chunks=(max(1, min(len(ptr), 4_096)),), overwrite=True)
         band.create_array("tile", data=tiles.astype(np.uint32), chunks=chunk, overwrite=True)
         band.create_array("count", data=counts.astype(np.uint32), chunks=chunk, overwrite=True)
         stats["entries"].append(len(tiles))
