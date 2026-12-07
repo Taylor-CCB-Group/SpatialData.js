@@ -1,4 +1,5 @@
 import { readdir, readFile, realpath, stat } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
 
 /**
@@ -68,6 +69,12 @@ export async function findStores(root: ServedRoot, maxDepth = 8): Promise<string
   if (root.only) return [root.only];
   const found: string[] = [];
   const seen = new Set<string>();
+  // Searching a home folder must not enter ~/Library: other apps' data, behind macOS
+  // privacy prompts. It is still searched when it is the root.
+  if (process.platform === 'darwin') {
+    const library = await realpath(join(homedir(), 'Library')).catch(() => null);
+    if (library && library !== (await realpath(root.dir).catch(() => null))) seen.add(library);
+  }
 
   async function walk(dir: string, rel: string[], depth: number): Promise<void> {
     const real = await realpath(dir).catch(() => null);

@@ -11,6 +11,7 @@ import json
 import os
 import re
 import socket
+import sys
 import urllib.parse
 from dataclasses import dataclass
 from email.utils import formatdate
@@ -67,6 +68,12 @@ def find_stores(root: ServedRoot, max_depth: int = 8) -> list[str]:
         return [root.only]
     found: list[str] = []
     seen: set[str] = set()
+    # Searching a home folder must not enter ~/Library: other apps' data, behind macOS
+    # privacy prompts. It is still searched when it is the root.
+    if sys.platform == "darwin":
+        library = os.path.realpath(Path.home() / "Library")
+        if library != os.path.realpath(root.dir):
+            seen.add(library)
 
     def walk(directory: Path, rel: list[str], depth: int) -> None:
         try:
