@@ -9,7 +9,12 @@ import { createServer } from './server.ts';
 import type { Stores } from './stores.ts';
 import type { ViewStateStore } from './viewState.ts';
 
-export function startHttp(stores: Stores, view: ViewStateStore, port: number): void {
+export function startHttp(
+  stores: Stores,
+  view: ViewStateStore,
+  maxViewers: number,
+  port: number
+): void {
   const validateHost = localhostHostValidation();
   const validateOrigin = localhostOriginValidation();
 
@@ -29,7 +34,7 @@ export function startHttp(stores: Stores, view: ViewStateStore, port: number): v
       return;
     }
     // Stateless: a fresh server and transport per request.
-    const server = createServer(stores, view);
+    const server = createServer(stores, view, maxViewers);
     const transport = new NodeStreamableHTTPServerTransport({ sessionIdGenerator: undefined });
     res.on('close', () => {
       void transport.close();

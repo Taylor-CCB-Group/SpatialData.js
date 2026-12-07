@@ -25,6 +25,7 @@
     "@modelcontextprotocol/server": "^2.3.1",
     "@spatialdata/cli": "workspace:*",
     "@spatialdata/core": "workspace:*",
+    "zarrextra": "workspace:*",
     "zod": "^4.2.0"
   },
   "devDependencies": {

@@ -206,6 +206,11 @@ function toFloat32Array(input: ZarrNumericArray): Float32Array {
 }
 
 export default class SpatialDataShapesSource extends SpatialDataTableSource {
+  /** From the footer, without loading geometry. */
+  getShapesParquetRowCount(elementPath: string): Promise<number> {
+    return this.resolveParquetRowCount(getParquetPath(`${elementPath}/geometry`));
+  }
+
   /**
    *
    * @param path A path to within shapes.

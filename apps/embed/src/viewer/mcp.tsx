@@ -1,6 +1,8 @@
 /** The viewer as an MCP App View: tool arguments in, model context out. */
 import { App } from '@modelcontextprotocol/ext-apps';
+import { z } from 'zod';
 import { createViewer, describeState, viewerInput } from './createViewer';
+import { type LiveSlot, liveSlot } from './liveViewers';
 
 const rootEl = document.getElementById('root');
 if (!rootEl) throw new Error('#root is missing');
@@ -8,11 +10,59 @@ const viewer = createViewer(rootEl);
 
 const app = new App({ name: 'SpatialData viewer', version: '0.1.0' }, {}, { autoResize: true });
 
+// What the server adds to the tool result so tiles can share out the memory.
+const placement = z.object({
+  viewer_id: z.number().default(() => Date.now()),
+  max_viewers: z.number().default(3),
+});
+
+let viewerId: number | undefined;
+let slot: LiveSlot | undefined;
+let paused = false;
+let reported = '';
+
+function report(state?: Record<string, unknown>): void {
+  if (viewerId === undefined) return;
+  const message = { viewer: viewerId, paused, ...(state ? { state } : {}) };
+  const key = JSON.stringify(message);
+  if (key === reported) return;
+  reported = key;
+  app
+    .callServerTool({ name: 'report_view', arguments: message })
+    .catch((e: unknown) => console.warn('report_view failed', e));
+}
+
+function updateContext(text: string, structuredContent?: Record<string, unknown>): void {
+  app
+    .updateModelContext({ content: [{ type: 'text', text }], structuredContent })
+    .catch((e: unknown) => console.warn('updateModelContext failed', e));
+}
+
+function pause(): void {
+  paused = true;
+  viewer.release(() => {
+    paused = false;
+    slot?.claim(Date.now());
+    viewer.resume();
+    report();
+  });
+  report();
+  updateContext('This SpatialData viewer is paused to save memory.');
+}
+
 function show(input: unknown): void {
   const parsed = viewerInput.safeParse(input ?? {});
-  if (parsed.success) viewer.setInput(parsed.data);
+  if (!parsed.success) return;
+  if (!slot) {
+    const { viewer_id, max_viewers } = placement.parse(input);
+    viewerId = viewer_id;
+    slot = liveSlot(viewer_id, max_viewers, pause);
+    if (slot.superseded) pause();
+    else slot.claim(viewer_id);
+  }
+  viewer.setInput(parsed.data);
 }
-// The input may omit store_url; the server's default then comes back in the result.
+// The input names a store; the result carries its URL.
 app.ontoolinput = ({ arguments: input }) => show(input);
 app.ontoolresult = (result) => show(result.structuredContent);
 
@@ -22,28 +72,11 @@ document.addEventListener('securitypolicyviolation', (event) => {
   blocked.add(`${event.violatedDirective} blocked ${event.blockedURI}`);
 });
 
-let reported = '';
 viewer.subscribe((state) => {
   // So a server can answer the model in the same turn; model context only arrives with the
-  // user's next message. Not on every pan: only when what loaded or failed changes.
-  const outcome = {
-    ...state,
-    view: undefined,
-    ...(blocked.size > 0 ? { blocked: [...blocked] } : {}),
-  };
-  const key = JSON.stringify(outcome);
-  if (key !== reported) {
-    reported = key;
-    app
-      .callServerTool({ name: 'report_view', arguments: { state: outcome } })
-      .catch((e: unknown) => console.warn('report_view failed', e));
-  }
-  app
-    .updateModelContext({
-      content: [{ type: 'text', text: describeState(state) }],
-      structuredContent: state,
-    })
-    .catch((e: unknown) => console.warn('updateModelContext failed', e));
+  // user's next message. Without `view`, so panning does not send a report.
+  report({ ...state, view: undefined, ...(blocked.size > 0 ? { blocked: [...blocked] } : {}) });
+  updateContext(describeState(state), state);
 });
 
 app.registerTool(
@@ -54,8 +87,9 @@ app.registerTool(
   },
   async () => {
     const state = viewer.getState();
+    const none = paused ? 'Paused to save memory.' : 'Nothing shown yet.';
     return {
-      content: [{ type: 'text', text: state ? describeState(state) : 'Nothing shown yet.' }],
+      content: [{ type: 'text', text: state ? describeState(state) : none }],
       ...(state ? { structuredContent: state } : {}),
     };
   }

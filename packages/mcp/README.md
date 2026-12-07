@@ -5,9 +5,12 @@ Shows local SpatialData stores in Claude and other MCP Apps hosts. Not published
 | tool | does |
 | --- | --- |
 | `list_stores` | the `.zarr` and `.zarr.zip` stores under the folder the server was given |
-| `describe_store` | coordinate systems, elements and tables |
+| `describe_store` | coordinate systems, elements and tables, with sizes and storage warnings |
 | `show_spatialdata` | opens the viewer tile |
-| `viewer_status` | what that tile is showing, or why it failed |
+| `viewer_status` | what that tile is showing, or why it failed, and which viewers are open |
+
+Only the newest 3 viewer tiles keep their data (`--max-viewers`). Older ones show a button that
+reloads them. A paused tile still holds the viewer's code, so many tiles still add up.
 
 In Claude Desktop, add to `claude_desktop_config.json` and restart:
 

@@ -495,6 +495,9 @@ importers:
       '@spatialdata/core':
         specifier: workspace:*
         version: link:../core
+      zarrextra:
+        specifier: workspace:*
+        version: link:../zarrextra
       zod:
         specifier: ^4.2.0
         version: 4.4.3

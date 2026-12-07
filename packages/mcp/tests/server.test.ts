@@ -51,11 +51,23 @@ describe('stores', () => {
 
   it("hands the tile's report to whichever instance is asked", async () => {
     const asked = viewStateIn(state);
-    await viewStateIn(state).expect('http://a');
-    await viewStateIn(state).report({ store_url: 'http://stale', phase: 'open' });
-    expect(await asked.settled(0)).toBeUndefined();
-    await viewStateIn(state).report({ store_url: 'http://a', phase: 'failed', error: 'nope' });
-    expect(await asked.settled(1000)).toMatchObject({ phase: 'failed', error: 'nope' });
+    await viewStateIn(state).opened(1, 'a.zarr', 3);
+    expect(await asked.settled(0)).toMatchObject({ store: 'a.zarr' });
+    await viewStateIn(state).report({
+      viewer: 1,
+      paused: false,
+      state: { store_url: 'http://a', phase: 'failed', error: 'nope' },
+    });
+    expect((await asked.settled(1000))?.state).toMatchObject({ error: 'nope' });
+  });
+
+  it('keeps only the newest viewers open, and lets a resumed one back in', async () => {
+    const view = viewStateIn(join(dir, 'viewers'));
+    await view.opened(1, 'a', 2);
+    await view.opened(2, 'b', 2);
+    expect(await view.opened(3, 'c', 2)).toEqual({ open: ['c', 'b'], pausing: ['a'] });
+    await view.report({ viewer: 1, paused: false });
+    expect(await view.opened(4, 'd', 2)).toEqual({ open: ['d', 'a'], pausing: ['c', 'b'] });
   });
 
   it('refuses paths outside the root, non-stores and unlisted origins', async () => {
@@ -81,6 +93,12 @@ describe.skipIf(!existsSync(join(fixtures, 'blobs.zarr')))('describeStore', () =
       expect(description.coordinate_systems).toContain('global');
       expect(description.elements.map((e) => e.name)).toContain('blobs_image');
       expect(description.tables.map((t) => t.name)).toEqual(['table']);
+      const byName = Object.fromEntries(description.elements.map((e) => [e.name, e]));
+      expect(byName.blobs_image).toMatchObject({ levels: [{ shape: [3, 512, 512] }] });
+      expect(byName.blobs_circles).toMatchObject({ count: 5 });
+      expect(byName.blobs_points).toMatchObject({ count: expect.any(Number) });
+      expect(description.tables[0].rows).toBeGreaterThan(0);
+      expect(description.tables[0].variables).toBeGreaterThan(0);
     } finally {
       stores.close();
     }
