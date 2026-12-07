@@ -403,3 +403,16 @@ def test_hashed_p_is_uniform_on_sixteen_bits() -> None:
 def test_hashed_p_caps_the_levels(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="at most 9 levels"):
         write_points_zarr(_with_ids(100), tmp_path / "t", feature_key="gene", n_levels=10, id_key="tid")
+
+
+def test_a_store_written_with_id_key_rebuilds_the_same_sample(tmp_path: Path) -> None:
+    store = tmp_path / "s.zarr"
+    write_points_zarr_store(_with_ids(), store, feature_key="gene", n_levels=3, id_key="tid")
+    copy = store / "points" / "transcripts" / SIDECAR_GROUP
+    before = _level_ids(copy)
+    add_points_zarr_to_store(None, store, points_key="transcripts", n_levels=3, id_key="tid", overwrite=True)
+    assert _level_ids(copy) == before
+
+
+def test_hashed_p_takes_any_seed_default_rng_does(tmp_path: Path) -> None:
+    write_points_zarr(_with_ids(200), tmp_path / "t", feature_key="gene", id_key="tid", seed=2**64)

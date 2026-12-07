@@ -257,7 +257,8 @@ def _splitmix64(x: np.ndarray) -> np.ndarray:
 
 def _hashed_p(keys: np.ndarray, seed: int) -> np.ndarray:
     """RFC 3's priority as uint16 ``k`` (p = k / 2^16): the top 16 bits of a mixed hash."""
-    salt = _splitmix64(np.array([seed], dtype=np.uint64))[0]
+    # Through SeedSequence, so any seed default_rng accepts works here too.
+    salt = np.random.SeedSequence(seed).generate_state(1, np.uint64)[0]
     return (_splitmix64(keys ^ salt) >> np.uint64(48)).astype(np.uint16)
 
 
@@ -338,13 +339,13 @@ def write_points_zarr(
 
     def frames():
         for frame in source():
-            missing = [c for c in (*coordinates, feature_key, *([id_key] if id_key else [])) if c not in frame.columns]
+            missing = [c for c in (*coordinates, feature_key, *([id_key] if id_key is not None else [])) if c not in frame.columns]
             if missing:
                 raise ValueError(f"Missing columns: {', '.join(missing)}")
             yield (
                 [frame[c].to_numpy(dtype=np.float32) for c in coordinates],
                 frame[feature_key],
-                frame[id_key] if id_key else None,
+                frame[id_key] if id_key is not None else None,
             )
 
     hash_p = hash_p or id_key is not None
@@ -687,11 +688,13 @@ def _write_standard_points(
     coordinates: Sequence[str],
     features: Sequence[str],
     transformations: list[dict[str, Any]],
+    id_key: str | None = None,
 ) -> int:
     """An ordinary SpatialData points element: ``points.parquet`` as parts, and attrs.
 
     Coordinates are written as ``x``, ``y`` (``z``), the feature column as a
-    categorical over ``features`` so every part shares one dictionary.
+    categorical over ``features`` so every part shares one dictionary. ``id_key``
+    is kept, so the copy can be rebuilt from this element with the same sample.
     """
     axes = ("x", "y", "z")[: len(coordinates)]
     parquet_dir = element_dir / "points.parquet"
@@ -713,6 +716,8 @@ def _write_standard_points(
             },
             index=pd.RangeIndex(rows, rows + len(frame)),
         )
+        if id_key is not None and id_key not in table.columns:
+            table[id_key] = frame[id_key].to_numpy()
         pq.write_table(
             pa.Table.from_pandas(table),
             parquet_dir / f"part.{parts}.parquet",
@@ -805,6 +810,7 @@ def write_points_zarr_store(
         coordinates=coordinates,
         features=summary["features"],
         transformations=transforms,
+        id_key=kwargs.get("id_key"),
     )
     zarr.consolidate_metadata(store_dir)
     return {**summary, "store": str(store_dir)}
@@ -846,7 +852,8 @@ def add_points_zarr_to_store(
         coordinates = kwargs.setdefault("coordinates", tuple(attrs["axes"]))
         kwargs.setdefault("transformations", attrs.get("coordinateTransformations"))
         dataset = ds.dataset(element_dir / "points.parquet", format="parquet", exclude_invalid_files=True)
-        columns = [*coordinates, feature_key, *([kwargs["id_key"]] if kwargs.get("id_key") else [])]
+        id_key = kwargs.get("id_key")
+        columns = list(dict.fromkeys([*coordinates, feature_key, *([id_key] if id_key is not None else [])]))
 
         def parquet_frames() -> Iterable[pd.DataFrame]:
             for batch in dataset.to_batches(columns=columns, batch_size=4_000_000):
