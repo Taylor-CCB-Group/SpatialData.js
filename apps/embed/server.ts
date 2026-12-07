@@ -12,11 +12,12 @@ import { z } from 'zod';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // Beside server.ts when run from source; one level up from the bundled dist/server/main.js.
-const VIEW_CANDIDATES = [
-  path.join(HERE, 'dist', 'mcp-app.html'),
-  path.join(HERE, '..', 'mcp-app.html'),
+const viewCandidates = (file: string) => [
+  path.join(HERE, 'dist', file),
+  path.join(HERE, '..', file),
 ];
 const RESOURCE_URI = 'ui://spatialdata/probe.html';
+const VIEWER_URI = 'ui://spatialdata/viewer.html';
 
 /**
  * A public HTTPS store (the demo's default) and a loopback one (`pnpm test:server`):
@@ -68,19 +69,20 @@ function appDomain(): string | undefined {
   return `${hash}.claudemcpcontent.com`;
 }
 
-async function readView(): Promise<string> {
-  for (const candidate of VIEW_CANDIDATES) {
+async function readView(file: string): Promise<string> {
+  const candidates = viewCandidates(file);
+  for (const candidate of candidates) {
     try {
       return await fs.readFile(candidate, 'utf-8');
     } catch {
       // Try the next layout.
     }
   }
-  throw new Error(`View not built; looked for ${VIEW_CANDIDATES.join(', ')}`);
+  throw new Error(`View not built; looked for ${candidates.join(', ')}`);
 }
 
 export function createServer(): McpServer {
-  const server = new McpServer({ name: 'spatialdata-probe', version: '0.1.0' });
+  const server = new McpServer({ name: 'spatialdata', version: '0.1.0' });
 
   registerAppTool(
     server,
@@ -137,35 +139,80 @@ export function createServer(): McpServer {
     })
   );
 
-  registerAppResource(
+  registerAppTool(
     server,
-    'SpatialData probe view',
-    RESOURCE_URI,
-    { mimeType: RESOURCE_MIME_TYPE },
-    async () => {
-      const html = await readView();
-      const domain = appDomain();
-      const resourceDomains = listEnv('RESOURCE_DOMAINS');
+    'show_spatialdata',
+    {
+      title: 'Show SpatialData store',
+      description:
+        'Open a tile that renders a SpatialData .zarr store with SpatialData.js: by default ' +
+        'the first image and every labels and shapes element in one coordinate system. ' +
+        'Points are only drawn when named in `elements`.',
+      inputSchema: z.object({
+        store_url: z
+          .string()
+          .url()
+          .describe('Store URL; its origin must be allowlisted. Defaults to a public demo store.')
+          .optional(),
+        coordinate_system: z
+          .string()
+          .describe("Defaults to 'global', else the first one found.")
+          .optional(),
+        elements: z
+          .array(z.string())
+          .describe('Element keys to draw instead of the default selection.')
+          .optional(),
+        backend: z
+          .enum(['webgpu', 'webgl'])
+          .describe('Defaults to WebGPU, falling back to WebGL where there is no adapter.')
+          .optional(),
+      }),
+      _meta: { ui: { resourceUri: VIEWER_URI } },
+    },
+    async ({ store_url, coordinate_system, elements, backend }) => {
+      const storeUrl = store_url ?? defaultStoreUrls()[0];
+      const blocked = !connectDomains().includes(new URL(storeUrl).origin);
+      const text = blocked
+        ? `${new URL(storeUrl).origin} is not in the tile's connect-src; restart the server with STORE_ORIGINS including it.`
+        : `Showing ${storeUrl}.`;
       return {
-        contents: [
-          {
-            uri: RESOURCE_URI,
-            mimeType: RESOURCE_MIME_TYPE,
-            text: html,
-            _meta: {
-              ui: {
-                csp: {
-                  connectDomains: connectDomains(),
-                  ...(resourceDomains.length > 0 ? { resourceDomains } : {}),
-                },
-                ...(domain ? { domain } : {}),
-              },
-            },
-          },
-        ],
+        content: [{ type: 'text', text }],
+        structuredContent: { store_url: storeUrl, coordinate_system, elements, backend },
       };
     }
   );
 
+  for (const [name, uri, file] of [
+    ['SpatialData probe view', RESOURCE_URI, 'mcp-app.html'],
+    ['SpatialData viewer', VIEWER_URI, 'viewer.html'],
+  ] as const)
+    registerView(server, name, uri, file);
+
   return server;
+}
+
+function registerView(server: McpServer, name: string, uri: string, file: string): void {
+  registerAppResource(server, name, uri, { mimeType: RESOURCE_MIME_TYPE }, async () => {
+    const html = await readView(file);
+    const domain = appDomain();
+    const resourceDomains = listEnv('RESOURCE_DOMAINS');
+    return {
+      contents: [
+        {
+          uri,
+          mimeType: RESOURCE_MIME_TYPE,
+          text: html,
+          _meta: {
+            ui: {
+              csp: {
+                connectDomains: connectDomains(),
+                ...(resourceDomains.length > 0 ? { resourceDomains } : {}),
+              },
+              ...(domain ? { domain } : {}),
+            },
+          },
+        },
+      ],
+    };
+  });
 }

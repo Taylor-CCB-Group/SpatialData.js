@@ -12,9 +12,11 @@ import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/cli
 import { AppBridge, PostMessageTransport } from '@modelcontextprotocol/ext-apps/app-bridge';
 import { z } from 'zod';
 
-const RESOURCE_URI = 'ui://spatialdata/probe.html';
-
 const params = new URLSearchParams(location.search);
+// `?view=viewer` hosts the show_spatialdata tile instead of the probe; `store=` is its store_url.
+const isViewer = params.get('view') === 'viewer';
+const RESOURCE_URI = isViewer ? 'ui://spatialdata/viewer.html' : 'ui://spatialdata/probe.html';
+const TOOL = isViewer ? 'show_spatialdata' : 'open_spatial_probe';
 const cspMode = params.get('csp') ?? 'spec';
 const mcpUrl = params.get('mcp') ?? 'http://127.0.0.1:3001/mcp';
 const storeUrls = params.getAll('store');
@@ -53,7 +55,7 @@ const contextEl = element('model-context', HTMLPreElement);
 const callsEl = element('server-calls', HTMLPreElement);
 const modeEl = element('mode', HTMLSpanElement);
 
-const client = new Client({ name: 'spatialdata-probe-harness', version: '0.0.0' });
+const client = new Client({ name: 'spatialdata-embed-harness', version: '0.0.0' });
 await client.connect(new StreamableHTTPClientTransport(new URL(mcpUrl)));
 
 const resource = await client.readResource({ uri: RESOURCE_URI });
@@ -66,7 +68,7 @@ modeEl.textContent = `csp=${cspMode} sandbox=${sandboxMode} · ${mcpUrl}${cspMod
 // With a client, the bridge forwards the View's tools/call to the server itself.
 const bridge = new AppBridge(
   client,
-  { name: 'spatialdata-probe-harness', version: '0.0.0' },
+  { name: 'spatialdata-embed-harness', version: '0.0.0' },
   { serverTools: {}, logging: {}, updateModelContext: { text: {}, structuredContent: {} } },
   { hostContext: { theme: 'light', platform: 'web', displayMode: 'inline' } }
 );
@@ -81,10 +83,15 @@ bridge.onsizechange = ({ height }) => {
   if (height) frame.style.height = `${height}px`;
 };
 bridge.oninitialized = async () => {
-  const args = storeUrls.length > 0 ? { store_urls: storeUrls } : {};
+  const args =
+    storeUrls.length === 0
+      ? {}
+      : isViewer
+        ? { store_url: storeUrls[0] }
+        : { store_urls: storeUrls };
   void bridge.sendToolInput({ arguments: args });
-  const result = await client.callTool({ name: 'open_spatial_probe', arguments: args });
-  callsEl.textContent += `open_spatial_probe → ${JSON.stringify(result.content)}\n`;
+  const result = await client.callTool({ name: TOOL, arguments: args });
+  callsEl.textContent += `${TOOL} → ${JSON.stringify(result.content)}\n`;
   void bridge.sendToolResult(result);
 };
 

@@ -1,9 +1,10 @@
 {
   "compilerOptions": {
     "target": "ES2022",
-    "module": "NodeNext",
-    "moduleResolution": "NodeNext",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
     "types": ["node", "vite/client"],
     // The server runs under Node's type stripping, so imports keep their `.ts` extension.
     "allowImportingTsExtensions": true,
@@ -19,6 +20,8 @@
     "main.ts",
     "vite.config.ts",
     "vite.widget.config.ts",
-    "vite.server.config.ts"
+    "vite.server.config.ts",
+    "vite.viewer.config.ts",
+    "vite.viewer-widget.config.ts"
   ]
 }

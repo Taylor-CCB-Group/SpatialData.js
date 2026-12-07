@@ -9,5 +9,7 @@ export default defineConfig(({ mode }) => ({
     minify: mode !== 'development',
     rollupOptions: { input: 'mcp-app.html' },
     outDir: 'dist',
+    // The viewer builds share dist; `build` clears it once up front.
+    emptyOutDir: false,
   },
 }));

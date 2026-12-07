@@ -1,7 +1,7 @@
 # Embedding SpatialData.js in Claude and other hosts
 
 **Status:** the store-preparation and hosting skills are in [`skills/`](../../skills). The step 1
-probe is in [`apps/mcp-probe`](../../apps/mcp-probe) and has been run in Claude Desktop, not yet
+probe is in [`apps/embed`](../../apps/embed) and has been run in Claude Desktop, not yet
 in claude.ai or Claude Science. **Vocabulary:** [CONTEXT.md](../../CONTEXT.md)
 (*Render Stack*).
 
@@ -119,10 +119,14 @@ in embedded hosts it needs a path without it.
 
 ## Steps
 
-1. **Capability probe** (`apps/mcp-probe`). Claude Desktop is measured; see
+1. **Capability probe** (`apps/embed`). Claude Desktop is measured; see
    [What the sandbox allows](#what-the-sandbox-allows). Next: claude.ai and Claude Science.
-2. **Controller and single-file embed build**, with decode fallbacks chosen by step 1. Drive the
-   canvas from a `ResizeObserver`; the host resizes tiles.
+2. **Controller and single-file embed build** (started in `apps/embed`). `createViewer(el)` takes
+   a store URL and reports what it shows (`setInput`, `getState`, `subscribe`); the
+   `show_spatialdata` tile and the anywidget are thin hosts over it. Workers and WASM are inlined,
+   which Desktop allows, so no decode fallback yet. WebGPU is the default, WebGL the fallback.
+   Next: a render stack and view state in the input, not only in the report, and a smaller file
+   (~30 MB today).
 3. **CLI and local store server** (built: `packages/cli`, `python/sdjs`, not yet published).
    - `sdjs serve [root]` finds `*.zarr` and `*.zarr.zip` under root, stopping at each store,
      and serves the bundled viewer at `/` with `?catalog=<prefix>/catalog.json`. Store files
@@ -148,7 +152,8 @@ in embedded hosts it needs a path without it.
      not through results.
    - A viewer skill covers inspecting a store and writing render stacks, and builds on the
      existing store-preparation and hosting skills.
-5. **anywidget**, for marimo and Jupyter, on the self-contained build; see
+5. **anywidget**, for marimo and Jupyter: `SpatialDataViewer` in `apps/embed/notebook`, on the
+   same build. It renders in local marimo and JupyterLab and syncs its state back to Python; see
    [Notebooks](#notebooks-marimo-first).
 
 ## Open questions

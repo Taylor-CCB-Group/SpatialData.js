@@ -1,10 +1,14 @@
-# mcp-probe
+# embed
 
-An MCP App ([SEP-1865](https://github.com/modelcontextprotocol/ext-apps)) that reports what a
-host's sandboxed iframe lets a SpatialData.js view do: WebGL2/WebGPU, blob and module workers,
-WASM on the main thread and inside a worker, `import()` of blob modules, range reads against one
-or more stores, storage, and every CSP violation by directive. It is not a viewer; it decides how the
-embeddable viewer has to be built. See [docs/plans/claude-embedding.md](../../docs/plans/claude-embedding.md).
+SpatialData.js built as one self-contained file for hosts that mount a viewer: an MCP App
+([SEP-1865](https://github.com/modelcontextprotocol/ext-apps)) tile and an anywidget for marimo
+and Jupyter, both over `src/viewer/createViewer.tsx`. See [Viewer](#viewer-show_spatialdata) and
+[docs/plans/claude-embedding.md](../../docs/plans/claude-embedding.md).
+
+It also carries the capability probe that decided how that file is built: the `open_spatial_probe`
+tile reports what a host's sandboxed iframe allows (WebGL2/WebGPU, blob and module workers, WASM on
+the main thread and in a worker, blob `import()`, range reads against stores, storage, and every CSP
+violation by directive).
 
 When the probe finishes, the tile sends a one-line-per-capability summary to the model through
 `ui/update-model-context`, so you can ask the agent what it found. The agent can also call
@@ -14,7 +18,7 @@ When the probe finishes, the tile sends a one-line-per-capability summary to the
 
 ```bash
 pnpm test:server                                      # fixture store on :38473, CORS + ranges
-pnpm --filter @spatialdata/mcp-probe start            # builds the View, MCP on 127.0.0.1:3001/mcp
+pnpm --filter @spatialdata/embed start            # builds the View, MCP on 127.0.0.1:3001/mcp
 ```
 
 By default it probes two stores: the demo's public HTTPS store on oranus and the local fixture
@@ -52,7 +56,7 @@ tunnel. Neither route has been tried in Claude yet.
 
 ## Harness
 
-`pnpm --filter @spatialdata/mcp-probe harness` (or the `mcp-probe-harness` launch config) serves a
+`pnpm --filter @spatialdata/embed harness` (or the `embed-harness` launch config) serves a
 minimal host at `http://localhost:5190/harness.html`. It needs the MCP server running. It reads the
 resource, applies the CSP the spec requires for the declared domains, and calls the tool. Pass
 `?store=<url>`, repeated, to probe other stores. Use the harness to check that a change to the
@@ -72,9 +76,25 @@ where its module was loaded from and whether a sibling worker path resolves. Res
 the kernel as the `results` trait, so in marimo the cell that reads them re-runs.
 
 ```bash
-pnpm --filter @spatialdata/mcp-probe build
+pnpm --filter @spatialdata/embed build
 pnpm test:server
-cd apps/mcp-probe/notebook && uvx --with anywidget marimo run probe.py
+cd apps/embed/notebook && uvx --with anywidget marimo run probe.py
 ```
 
 Set `PROBE_RESULTS=<file>` to have the kernel write the results as JSON.
+
+## Viewer (`show_spatialdata`)
+
+`src/viewer/createViewer.tsx` mounts `SpatialCanvasViewer` on a store and reports what it shows
+(`setInput`, `getState`, `subscribe`). Two thin hosts wrap it, each built to one self-contained
+file with workers and WASM inlined:
+
+- `src/viewer/mcp.tsx` → `dist/viewer.html`, the `show_spatialdata` tile. Its state goes to the
+  model context, and the agent can read it with `get_view`. In the harness: `?view=viewer&store=<url>`.
+- `src/viewer/widget.tsx` → `dist/viewer-widget.js`, the anywidget behind
+  `notebook/spatialdata_viewer.py` (`SpatialDataViewer`). Its state syncs to the `state` trait.
+
+```bash
+pnpm --filter @spatialdata/embed build
+cd apps/embed/notebook && uvx --with anywidget marimo edit viewer.py
+```
