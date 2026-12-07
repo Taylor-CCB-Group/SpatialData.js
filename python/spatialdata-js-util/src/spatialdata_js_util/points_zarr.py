@@ -244,6 +244,34 @@ def _feature_codes(feature: pd.Series, code_of: pd.Index) -> np.ndarray:
     return codes
 
 
+#: Levels 0..8: a 16-bit p resolves fractions down to 4^-8 = 2^-16.
+_HASHED_P_LEVELS = 9
+
+
+def _splitmix64(x: np.ndarray) -> np.ndarray:
+    x = x + np.uint64(0x9E3779B97F4A7C15)
+    x = (x ^ (x >> np.uint64(30))) * np.uint64(0xBF58476D1CE4E5B9)
+    x = (x ^ (x >> np.uint64(27))) * np.uint64(0x94D049BB133111EB)
+    return x ^ (x >> np.uint64(31))
+
+
+def _hashed_p(keys: np.ndarray, seed: int) -> np.ndarray:
+    """RFC 3's priority as uint16 ``k`` (p = k / 2^16): the top 16 bits of a mixed hash."""
+    salt = _splitmix64(np.array([seed], dtype=np.uint64))[0]
+    return (_splitmix64(keys ^ salt) >> np.uint64(48)).astype(np.uint16)
+
+
+def _id_keys(ids: pd.Series, id_key: str) -> np.ndarray:
+    if ids.isna().any():
+        raise ValueError(f"Column {id_key!r} has missing values")
+    if pd.api.types.is_integer_dtype(ids.dtype):
+        return ids.to_numpy(dtype=np.int64 if ids.dtype.kind == "i" else np.uint64).astype(np.uint64)
+    if pd.api.types.is_float_dtype(ids.dtype):
+        raise ValueError(f"Column {id_key!r} is floating point; ids must be integers or strings")
+    # pandas' hash has a fixed key, so it is the same in every process.
+    return pd.util.hash_array(np.asarray(ids.astype(str), dtype=object))
+
+
 def write_points_zarr(
     data: pd.DataFrame | PointsSource,
     element_dir: str | Path,
@@ -254,6 +282,8 @@ def write_points_zarr(
     tile_size: float = 100.0,
     n_levels: int | None = None,
     seed: int = 0,
+    hash_p: bool = False,
+    id_key: str | None = None,
     units: str = "micrometer",
     coordinate_system: str = "global",
     transformations: list[dict[str, Any]] | None = None,
@@ -278,6 +308,13 @@ def write_points_zarr(
     given, stopping early at a level that would be empty. ``seed`` fixes the random
     sample, so a rerun on the same input writes the same rows.
 
+    ``hash_p`` (implied by ``id_key``) derives each point's draw from a hash instead,
+    as RFC 3's 16-bit priority ``p``, so the sample does not depend on how the input
+    is split into frames. With ``id_key``, a column of integers or strings, the sample
+    follows the points whatever order they arrive in; without one, the hash is of the
+    point's row in the input, which is stable only while the input's order is. A
+    16-bit ``p`` resolves levels down to 4^-8, so it allows at most 9 levels.
+
     ``transformations`` are written as the element's ``coordinateTransformations``,
     so an element converted from another keeps its placement (copy them from the
     source element's attrs); by default, identity into ``coordinate_system``.
@@ -301,14 +338,19 @@ def write_points_zarr(
 
     def frames():
         for frame in source():
-            missing = [c for c in (*coordinates, feature_key) if c not in frame.columns]
+            missing = [c for c in (*coordinates, feature_key, *([id_key] if id_key else [])) if c not in frame.columns]
             if missing:
                 raise ValueError(f"Missing columns: {', '.join(missing)}")
-            yield [frame[c].to_numpy(dtype=np.float32) for c in coordinates], frame[feature_key]
+            yield (
+                [frame[c].to_numpy(dtype=np.float32) for c in coordinates],
+                frame[feature_key],
+                frame[id_key] if id_key else None,
+            )
 
+    hash_p = hash_p or id_key is not None
     say("surveying")
     survey = _Survey(dims)
-    for coords, feature in frames():
+    for coords, feature, _ in frames():
         survey.add(coords, feature, feature_key)
     if survey.n_points == 0:
         raise ValueError("No points to write")
@@ -320,6 +362,10 @@ def write_points_zarr(
     x0, y0 = extent_min[:2]
     x1, y1 = extent_max[:2]
     level_count = n_levels if n_levels is not None else _default_level_count(n_points)
+    if hash_p and level_count > _HASHED_P_LEVELS:
+        if n_levels is not None:
+            raise ValueError(f"hash_p resolves at most {_HASHED_P_LEVELS} levels, got n_levels={n_levels}")
+        level_count = _HASHED_P_LEVELS
 
     def grid(level: int) -> tuple[float, int, int]:
         size = tile_size * 2**level
@@ -349,13 +395,22 @@ def write_points_zarr(
         }
         band_level_counts = np.zeros((n_bands, level_count), dtype=np.int64)
         thresholds = np.array([4.0**-k for k in range(level_count)], dtype=np.float32)
+        first_row = 0
         try:
-            for frame_index, (coords, feature) in enumerate(frames()):
+            for frame_index, (coords, feature, ids) in enumerate(frames()):
                 if len(feature) == 0:
                     continue
                 codes = _feature_codes(feature, code_of)
                 # One uniform draw per point; level k is every point with r < 4^-k.
-                r = np.random.default_rng([seed, frame_index]).random(len(codes), dtype=np.float32)
+                if not hash_p:
+                    r = np.random.default_rng([seed, frame_index]).random(len(codes), dtype=np.float32)
+                else:
+                    keys = _id_keys(ids, id_key) if ids is not None else np.arange(
+                        first_row, first_row + len(codes), dtype=np.uint64
+                    )
+                    # k / 2^16 is exact in float32, so level membership matches RFC 3's p < P(l).
+                    r = _hashed_p(keys, seed).astype(np.float32) * np.float32(2**-16)
+                first_row += len(codes)
                 ty0 = np.clip(((coords[1] - y0) // tile_size).astype(np.int64), 0, ny0 - 1)
                 band = ty0 >> band_shift
                 order = np.argsort(band, kind="stable")
@@ -791,7 +846,7 @@ def add_points_zarr_to_store(
         coordinates = kwargs.setdefault("coordinates", tuple(attrs["axes"]))
         kwargs.setdefault("transformations", attrs.get("coordinateTransformations"))
         dataset = ds.dataset(element_dir / "points.parquet", format="parquet", exclude_invalid_files=True)
-        columns = [*coordinates, feature_key]
+        columns = [*coordinates, feature_key, *([kwargs["id_key"]] if kwargs.get("id_key") else [])]
 
         def parquet_frames() -> Iterable[pd.DataFrame]:
             for batch in dataset.to_batches(columns=columns, batch_size=4_000_000):

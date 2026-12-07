@@ -345,3 +345,61 @@ def test_standard_parquet_keeps_every_feature_value_across_parts(tmp_path: Path)
     assert written["gene"].isna().sum() == 0
     assert list(written["gene"].astype(str)) == list(df["gene"].astype(str))
     assert list(written.index) == list(range(900))
+
+
+def _with_ids(n: int = 6000) -> pd.DataFrame:
+    df = _points(n)
+    df["tid"] = np.random.default_rng(7).permutation(n).astype(np.uint64)
+    return df
+
+
+def _level_ids(path: Path) -> list[bytes]:
+    group = zarr.open_group(path, mode="r")
+    return [
+        _column(group[e["asset"]]["feature_major"], "id").tobytes()
+        for e in group.attrs["multiscales"]["layout"]
+    ]
+
+
+@pytest.mark.parametrize("options", [{"id_key": "tid"}, {"hash_p": True}])
+def test_hashed_p_does_not_depend_on_frame_chunking(tmp_path: Path, options: dict) -> None:
+    df = _with_ids()
+    write_points_zarr(df, tmp_path / "one", feature_key="gene", n_levels=3, **options)
+    write_points_zarr(
+        _frames(df, 7), tmp_path / "many", feature_key="gene", n_levels=3, band_points=1, **options
+    )
+    assert _level_ids(tmp_path / "one") == _level_ids(tmp_path / "many")
+
+
+def test_id_key_ties_the_sample_to_the_points_not_their_order(tmp_path: Path) -> None:
+    df = _with_ids()
+    shuffled = df.sample(frac=1, random_state=9).reset_index(drop=True)
+
+    def sampled(frame: pd.DataFrame, name: str) -> list[set[int]]:
+        write_points_zarr(frame, tmp_path / name, feature_key="gene", n_levels=3, id_key="tid")
+        group = zarr.open_group(tmp_path / name, mode="r")
+        tm = group["0"]["tile_major"]
+        # Level-0 rows back to ids, through the (unique) coordinates.
+        by_xy = {(np.float32(x), np.float32(y)): t for x, y, t in zip(frame["x"], frame["y"], frame["tid"])}
+        row_tid = np.array([by_xy[(x, y)] for x, y in zip(_column(tm, "x"), _column(tm, "y"))])
+        return [
+            set(row_tid[_column(group[e["asset"]]["feature_major"], "id").astype(np.int64)].tolist())
+            for e in group.attrs["multiscales"]["layout"][1:]
+        ]
+
+    assert sampled(df, "a") == sampled(shuffled, "b")
+
+
+def test_hashed_p_is_uniform_on_sixteen_bits() -> None:
+    from spatialdata_js_util.points_zarr import _hashed_p
+
+    k = _hashed_p(np.arange(200_000, dtype=np.uint64), seed=0)
+    assert k.dtype == np.uint16
+    assert abs(float(k.mean()) / 2**16 - 0.5) < 0.005
+    assert abs(float((k < 2**14).mean()) - 0.25) < 0.005
+    assert not np.array_equal(k, _hashed_p(np.arange(200_000, dtype=np.uint64), seed=1))
+
+
+def test_hashed_p_caps_the_levels(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="at most 9 levels"):
+        write_points_zarr(_with_ids(100), tmp_path / "t", feature_key="gene", n_levels=10, id_key="tid")
