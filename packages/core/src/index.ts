@@ -79,6 +79,7 @@ export * from './pointsTiling.js';
 export {
   isPointsZarrAttrs,
   POINTS_ZARR_CACHE_BYTES,
+  POINTS_ZARR_FEATURE_TILES_CACHE_BYTES,
   POINTS_ZARR_SIDECAR,
   POINTS_ZARR_SUPPORTED_VERSIONS,
   type PointsZarrGrid,

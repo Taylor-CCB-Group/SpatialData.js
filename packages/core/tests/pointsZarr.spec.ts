@@ -482,6 +482,55 @@ describe('points-zarr element', () => {
     expect(chunkCache.byteLength).toBeLessThanOrEqual(maxBytes);
   });
 
+  it("reads an evicted feature's tile index again, and not the one used last", async () => {
+    const path = element.pointsZarrPath;
+    if (!path) throw new Error('fixture has no points-zarr copy');
+    const group = await zarr.open(zarr.root(store).resolve(path), { kind: 'group' });
+    // No chunk cache, so every index read reaches the store; one byte holds one feature.
+    const source = await PointsZarrSource.open(store, path, group.attrs, {
+      featureTilesCacheBytes: 1,
+    });
+    const indexReads = () =>
+      store.reads.filter((r) => /\/index\/feature_tile(_count)?\/c\//.test(r.key)).length;
+    const select = async (feature: string) => {
+      store.reset();
+      const code = expected.genes.indexOf(feature);
+      await source.loadInBounds({
+        bounds: wholeExtent,
+        featureCodes: [code],
+        pointBudget: UNLIMITED,
+      });
+      return indexReads();
+    };
+
+    expect(await select('Beta')).toBeGreaterThan(0);
+    expect(await select('Alpha')).toBeGreaterThan(0);
+    expect(await select('Alpha')).toBe(0);
+    expect(await select('Beta')).toBeGreaterThan(0);
+  });
+
+  it("retries a feature's tile index read that failed", async () => {
+    let failed = false;
+    store.beforeRead = (key) => {
+      if (!failed && /\/index\/feature_tile\/c\//.test(key)) {
+        failed = true;
+        throw new Error('transient read error');
+      }
+    };
+    const read = () =>
+      element.loadPointsZarrInBounds({
+        bounds: wholeExtent,
+        featureCodes: [1],
+        pointBudget: UNLIMITED,
+      });
+    try {
+      await expect(read()).rejects.toThrow('transient read error');
+      expect((await read()).pointCount).toBe(expected.counts[1]);
+    } finally {
+      store.beforeRead = undefined;
+    }
+  });
+
   it('retries a read that failed, rather than keeping the failure', async () => {
     let failed = false;
     store.beforeRead = (key) => {
