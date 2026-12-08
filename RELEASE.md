@@ -169,10 +169,11 @@ For each package with a new version:
    git push origin --tags
    ```
 
-2. Build both artifacts from that tag:
+2. Build both artifacts from the tagged commit. Straight after step 1 HEAD
+   already is it; if main has moved on since, check the tag out first
+   (`git checkout <package>@<version>`).
 
    ```bash
-   git checkout <package>@<version>
    pnpm build:python --release <package>
    ```
 
