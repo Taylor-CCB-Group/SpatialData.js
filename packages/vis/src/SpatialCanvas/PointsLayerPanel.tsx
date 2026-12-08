@@ -1,5 +1,10 @@
-import { DEFAULT_POINTS_MEMORY_CAP, pointsTilingEnabled } from '@spatialdata/core';
+import {
+  DEFAULT_POINTS_MEMORY_CAP,
+  type PointsElement,
+  pointsTilingEnabled,
+} from '@spatialdata/core';
 import type { PointsDataEngine, PointsLoadTarget } from '@spatialdata/layers';
+import { useSyncExternalStore } from 'react';
 import { useSpatialCanvasActions } from './context';
 import { PointsFeatureFilterPanel } from './PointsFeatureFilterPanel';
 import { PointsFeatureStateProvider, usePointsFeatureState } from './PointsFeatureState';
@@ -170,7 +175,7 @@ function PointsTilingControl({ config }: { config: PointsLayerConfig }) {
             })
           }
         />
-        Viewport tiles (Morton)
+        Viewport tiles
       </label>
       {enabled && (
         <label style={{ color: '#ccc', fontSize: '12px', display: 'flex', gap: 6 }}>
@@ -188,20 +193,60 @@ function PointsTilingControl({ config }: { config: PointsLayerConfig }) {
         {enabled
           ? tiled
             ? 'Reading row groups for the viewport, at the zoom you are at — no memory cap applies. The feature filter is applied as tiles are read.'
-            : 'This element has no usable Morton index; using the capped preload.'
+            : 'This element has no usable tile index; using the capped preload.'
           : 'Off: showing the first rows of the file up to the memory cap, whatever the viewport. Turn on to read only what you are looking at.'}
       </span>
     </div>
   );
 }
 
-export default function PointsLayerPanel({ config, engine, resolveTarget }: PointsLayerPanelProps) {
+const megabytes = (bytes: number) =>
+  `${(bytes / 1e6).toLocaleString(undefined, { maximumFractionDigits: 1 })} MB`;
+
+/** What this element's tiled reads have cost since the last reset, to compare layouts. */
+function PointsReadStatsReadout({ element }: { element: PointsElement }) {
+  const stats = useSyncExternalStore(element.readStats.subscribe, element.readStats.snapshot);
   return (
-    <PointsFeatureStateProvider engine={engine} target={resolveTarget(config.id)}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 2, fontSize: '11px' }}>
+      <span style={{ color: '#ccc', fontSize: '12px' }}>
+        Reads ({element.storage}): {megabytes(stats.bytes)} in {stats.requests.toLocaleString()}{' '}
+        requests
+      </span>
+      <span style={{ color: '#888' }}>
+        {stats.rowsRead.toLocaleString()} rows decoded for {stats.pointsReturned.toLocaleString()}{' '}
+        points over {stats.loads.toLocaleString()} tile reads; chunk cache{' '}
+        {megabytes(stats.cacheBytes)}
+      </span>
+      <button
+        type="button"
+        onClick={() => element.readStats.reset()}
+        style={{
+          alignSelf: 'flex-start',
+          color: '#ccc',
+          fontSize: '11px',
+          padding: '2px 8px',
+          borderRadius: 4,
+          border: '1px solid #444',
+          background: '#1a1a1a',
+        }}
+      >
+        Reset counters
+      </button>
+    </div>
+  );
+}
+
+export default function PointsLayerPanel({ config, engine, resolveTarget }: PointsLayerPanelProps) {
+  const target = resolveTarget(config.id);
+  // Only the Zarr tile readers count their reads
+  const element = target?.element.pointsZarrPath !== undefined ? target.element : undefined;
+  return (
+    <PointsFeatureStateProvider engine={engine} target={target}>
       <PointSizeControl config={config} />
       <PointsMemoryCap config={config} />
       <ShowMatchingPoints config={config} />
       <PointsTilingControl config={config} />
+      {element && <PointsReadStatsReadout element={element} />}
       <PointsFeatureFilterPanel config={config} />
     </PointsFeatureStateProvider>
   );

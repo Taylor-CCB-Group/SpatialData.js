@@ -74,6 +74,16 @@ export {
   type PointsLoadPlanInput,
   planPointsLoads,
 } from './pointsLoadPlan.js';
+export {
+  countingStore,
+  PointsReadStats,
+  type PointsReadStatsSnapshot,
+} from './pointsReadStats.js';
+export {
+  isSpatialIndexPointsAttrs,
+  PointsSpatialIndexSource,
+  SPATIAL_INDEX_SUPPORTED_VERSIONS,
+} from './pointsSpatialIndex.js';
 export * from './pointsTileGrid.js';
 export * from './pointsTiling.js';
 export {

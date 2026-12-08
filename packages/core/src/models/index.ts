@@ -4,6 +4,8 @@ import type * as zarr from 'zarrita';
 import { type ElementIssue, NO_ISSUES } from '../issues';
 import { ByteLruCache } from '../memory/byteLruCache.js';
 import type { PointsLoadOptions, PointsLoadProgress } from '../pointsLoadOptions.js';
+import { countingStore, PointsReadStats } from '../pointsReadStats.js';
+import { isSpatialIndexPointsAttrs, PointsSpatialIndexSource } from '../pointsSpatialIndex.js';
 import type { AnyPointsTilingMetadata, PointsFeatureCatalog } from '../pointsTiling.js';
 import {
   isPointsZarrAttrs,
@@ -709,9 +711,10 @@ export class PointsElement extends AbstractSpatialElement<'points', PointsAttrs>
   readonly attrs: PointsAttrs;
   /**
    * What the element itself is: a standard `points.parquet` (optionally Morton-sorted),
-   * or a points-zarr group in its place, as merfisheyes writes it (`pointsZarr.ts`).
+   * a points-zarr group in its place, as merfisheyes writes it (`pointsZarr.ts`), or an
+   * RFC 3 spatial index in Zarr (`pointsSpatialIndex.ts`).
    */
-  readonly storage: 'parquet' | 'points-zarr';
+  readonly storage: 'parquet' | 'points-zarr' | 'spatial-index';
   /**
    * Where this element's points-zarr copy is, if it has one: the element itself, or
    * its {@link POINTS_ZARR_SIDECAR} subgroup beside `points.parquet` (ADR 0006). When
@@ -721,14 +724,24 @@ export class PointsElement extends AbstractSpatialElement<'points', PointsAttrs>
    */
   readonly pointsZarrPath?: string;
   private readonly pointsZarrAttrs?: unknown;
+  /**
+   * What this element's tiled reads have cost, for comparing layouts.
+   *
+   * @experimental
+   */
+  readonly readStats = new PointsReadStats();
   private readonly vPoints: SpatialDataPointsSource;
-  private zarrSource?: Promise<PointsZarrSource>;
+  private zarrSource?: Promise<PointsZarrSource | PointsSpatialIndexSource>;
   private zarrChunks?: ByteLruCache<zarr.Chunk<zarr.DataType>>;
   constructor(params: ElementParams<'points'>) {
     super(params);
     const sidecar = getChildGroup(this.parsed, POINTS_ZARR_SIDECAR);
     const sidecarAttrs = sidecar ? getNodeAttrs(sidecar) : undefined;
-    if (isPointsZarrAttrs(this.rawAttrs)) {
+    if (isSpatialIndexPointsAttrs(this.rawAttrs)) {
+      this.storage = 'spatial-index';
+      this.pointsZarrPath = this.path;
+      this.pointsZarrAttrs = this.rawAttrs;
+    } else if (isPointsZarrAttrs(this.rawAttrs)) {
       this.storage = 'points-zarr';
       this.pointsZarrPath = this.path;
       this.pointsZarrAttrs = this.rawAttrs;
@@ -760,7 +773,7 @@ export class PointsElement extends AbstractSpatialElement<'points', PointsAttrs>
   }
 
   /** The multiscale Zarr reader, opened once. Only when {@link pointsZarrPath} is set. */
-  private pointsZarr(): Promise<PointsZarrSource> {
+  private pointsZarr(): Promise<PointsZarrSource | PointsSpatialIndexSource> {
     const path = this.pointsZarrPath;
     if (path === undefined) {
       return Promise.reject(new Error(`points/${this.key} has no points-zarr copy`));
@@ -774,12 +787,12 @@ export class PointsElement extends AbstractSpatialElement<'points', PointsAttrs>
         return data.byteLength ?? data.length;
       },
     });
-    this.zarrSource ??= PointsZarrSource.open(
-      this.sdata.rootStore.zarritaStore,
-      path,
-      this.pointsZarrAttrs,
-      { chunkCache: this.zarrChunks }
-    ).catch((error) => {
+    const open =
+      this.storage === 'spatial-index' ? PointsSpatialIndexSource.open : PointsZarrSource.open;
+    const store = countingStore(this.sdata.rootStore.zarritaStore, this.readStats);
+    this.zarrSource ??= open(store, path, this.pointsZarrAttrs, {
+      chunkCache: this.zarrChunks,
+    }).catch((error) => {
       // Not cached as failed: a transient read error must be retryable.
       this.zarrSource = undefined;
       throw error;
@@ -792,7 +805,7 @@ export class PointsElement extends AbstractSpatialElement<'points', PointsAttrs>
    * resident form to preload: it is drawn tile by tile ({@link loadPointsZarrInBounds}).
    */
   private requireParquet(method: string) {
-    if (this.storage === 'points-zarr') {
+    if (this.storage !== 'parquet') {
       throw new Error(
         `${method} reads points.parquet; points/${this.key} is a points-zarr element, read through its tiles`
       );
@@ -865,14 +878,14 @@ export class PointsElement extends AbstractSpatialElement<'points', PointsAttrs>
    * that *is* a points-zarr group has no other copy, so its errors stand.
    */
   private async fromCopyOr<T>(
-    copy: (source: PointsZarrSource) => T | Promise<T>,
+    copy: (source: PointsZarrSource | PointsSpatialIndexSource) => T | Promise<T>,
     parquet: () => Promise<T>
   ): Promise<T> {
     if (this.pointsZarrPath === undefined) return parquet();
     try {
       return await copy(await this.pointsZarr());
     } catch (error) {
-      if (this.storage === 'points-zarr') throw error;
+      if (this.storage !== 'parquet') throw error;
       console.warn(
         `points/${this.key}: its points-zarr copy is unreadable; using points.parquet`,
         error
@@ -884,7 +897,7 @@ export class PointsElement extends AbstractSpatialElement<'points', PointsAttrs>
   async loadFeatureCounts(): Promise<Map<number, number>> {
     return this.fromCopyOr(
       async (source) => {
-        const counts = await source.featureCounts();
+        const counts = (await source.featureCounts()) ?? [];
         const byCode = new Map<number, number>();
         for (let code = 0; code < counts.length; code++) byCode.set(code, counts[code]);
         return byCode;
@@ -928,7 +941,9 @@ export class PointsElement extends AbstractSpatialElement<'points', PointsAttrs>
   async loadPointsZarrInBounds(
     options: PointsZarrInBoundsOptions
   ): Promise<PointsZarrInBoundsResult> {
-    return (await this.pointsZarr()).loadInBounds(options);
+    const result = await (await this.pointsZarr()).loadInBounds(options);
+    this.readStats.recordLoad(result.rowsRead, result.pointCount, this.zarrChunks?.byteLength ?? 0);
+    return result;
   }
 
   async listFeatures(): Promise<PointsFeatureCatalog | null> {
