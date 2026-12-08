@@ -1,5 +1,11 @@
 # zarrextra
 
+## 0.8.0
+
+### Minor Changes
+
+- [#342](https://github.com/Taylor-CCB-Group/SpatialData.js/pull/342) [`f717097`](https://github.com/Taylor-CCB-Group/SpatialData.js/commit/f717097dec9c0e676110670e5337e03597de3ec6) Thanks [@xinaesthete](https://github.com/xinaesthete)! - The chunk-decode worker pool now defaults to all but two cores, from 2 to 8 workers (was at most 4), so a host that requests many chunks at once keeps more of them decoding. `ensureCodecWorkers` (and `ensureWorkers({ codec })`) accept `workers` to set the count, `enableWorkerChunkDecode` refuses a count that is not a positive integer, and zarrextra exports `defaultWorkerCount()`.
+
 ## 0.7.1
 
 ### Patch Changes

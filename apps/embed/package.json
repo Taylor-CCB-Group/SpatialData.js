@@ -1,6 +1,6 @@
 {
   "name": "@spatialdata/embed",
-  "version": "0.0.0",
+  "version": "0.0.1",
   "private": true,
   "type": "module",
   "description": "SpatialData.js viewer as a single file for host embedding (MCP App tile, anywidget), plus a sandbox capability probe",

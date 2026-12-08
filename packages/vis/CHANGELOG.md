@@ -1,5 +1,24 @@
 # @spatialdata/vis
 
+## 0.18.0
+
+### Minor Changes
+
+- [#342](https://github.com/Taylor-CCB-Group/SpatialData.js/pull/342) [`f717097`](https://github.com/Taylor-CCB-Group/SpatialData.js/commit/f717097dec9c0e676110670e5337e03597de3ec6) Thanks [@xinaesthete](https://github.com/xinaesthete)! - The chunk-decode worker pool now defaults to all but two cores, from 2 to 8 workers (was at most 4), so a host that requests many chunks at once keeps more of them decoding. `ensureCodecWorkers` (and `ensureWorkers({ codec })`) accept `workers` to set the count, `enableWorkerChunkDecode` refuses a count that is not a positive integer, and zarrextra exports `defaultWorkerCount()`.
+
+- [#331](https://github.com/Taylor-CCB-Group/SpatialData.js/pull/331) [`510c21a`](https://github.com/Taylor-CCB-Group/SpatialData.js/commit/510c21adc396de376c70e5627f40c8544dea9bc9) Thanks [@xinaesthete](https://github.com/xinaesthete)! - `ensureCodecWorkers` (and `ensureWorkers({ codec })`) accept a `workerUrl`, for hosts that can't serve the codec worker beside the bundle, such as a single-file build passing a blob URL of `zarrextra/codec-worker`.
+
+- [#331](https://github.com/Taylor-CCB-Group/SpatialData.js/pull/331) [`510c21a`](https://github.com/Taylor-CCB-Group/SpatialData.js/commit/510c21adc396de376c70e5627f40c8544dea9bc9) Thanks [@xinaesthete](https://github.com/xinaesthete)! - `SpatialCanvasViewer` takes `onEntryStatusChange`, so a host using the headless viewer can report per-layer load errors and notices.
+
+### Patch Changes
+
+- Updated dependencies [[`f717097`](https://github.com/Taylor-CCB-Group/SpatialData.js/commit/f717097dec9c0e676110670e5337e03597de3ec6), [`fb1090c`](https://github.com/Taylor-CCB-Group/SpatialData.js/commit/fb1090ce5dbacb0414581bc7f41fdcde1f7797c6), [`62c25d7`](https://github.com/Taylor-CCB-Group/SpatialData.js/commit/62c25d7da0cbc05ab889fd886f9f87663577fdfa), [`fb1090c`](https://github.com/Taylor-CCB-Group/SpatialData.js/commit/fb1090ce5dbacb0414581bc7f41fdcde1f7797c6)]:
+  - zarrextra@0.8.0
+  - @spatialdata/core@0.18.0
+  - @spatialdata/avivatorish@0.18.0
+  - @spatialdata/layers@0.18.0
+  - @spatialdata/react@0.18.0
+
 ## 0.17.1
 
 ### Patch Changes

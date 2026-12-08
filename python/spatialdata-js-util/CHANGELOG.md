@@ -1,5 +1,11 @@
 # spatialdata-js-util
 
+## 0.5.0
+
+### Minor Changes
+
+- [#339](https://github.com/Taylor-CCB-Group/SpatialData.js/pull/339) [`3b849fb`](https://github.com/Taylor-CCB-Group/SpatialData.js/commit/3b849fb90b66551c42335e583ad62def27f2ac7f) Thanks [@xinaesthete](https://github.com/xinaesthete)! - `write_points_zarr` takes `hash_p` and `id_key` to derive each point's level from a 16-bit hash, as RFC 3's priority `p`, so the sample no longer depends on how the input is split into frames, or, given an id column, on its order. Defaults write the same stores as before.
+
 ## 0.4.0
 
 ### Minor Changes

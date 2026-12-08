@@ -1,5 +1,19 @@
 # @spatialdata/core
 
+## 0.18.0
+
+### Minor Changes
+
+- [#334](https://github.com/Taylor-CCB-Group/SpatialData.js/pull/334) [`fb1090c`](https://github.com/Taylor-CCB-Group/SpatialData.js/commit/fb1090ce5dbacb0414581bc7f41fdcde1f7797c6) Thanks [@xinaesthete](https://github.com/xinaesthete)! - `ShapesElement.getParquetRowCount()` returns the number of shapes without loading their geometry.
+
+### Patch Changes
+
+- [#334](https://github.com/Taylor-CCB-Group/SpatialData.js/pull/334) [`fb1090c`](https://github.com/Taylor-CCB-Group/SpatialData.js/commit/fb1090ce5dbacb0414581bc7f41fdcde1f7797c6) Thanks [@xinaesthete](https://github.com/xinaesthete)! - Reading a store from Node no longer crashes while loading parquet-wasm.
+
+- [#340](https://github.com/Taylor-CCB-Group/SpatialData.js/pull/340) [`62c25d7`](https://github.com/Taylor-CCB-Group/SpatialData.js/commit/62c25d7da0cbc05ab889fd886f9f87663577fdfa) Thanks [@xinaesthete](https://github.com/xinaesthete)! - A points-zarr element now keeps about 64 MB of per-feature tile index (`POINTS_ZARR_FEATURE_TILES_CACHE_BYTES`), dropping the least recently used genes, so browsing many genes no longer grows memory without limit. `PointsZarrSource.open` takes `featureTilesCacheBytes` to change it.
+- Updated dependencies [[`f717097`](https://github.com/Taylor-CCB-Group/SpatialData.js/commit/f717097dec9c0e676110670e5337e03597de3ec6)]:
+  - zarrextra@0.8.0
+
 ## 0.17.1
 
 ## 0.17.0

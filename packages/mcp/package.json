@@ -1,6 +1,6 @@
 {
   "name": "@spatialdata/mcp",
-  "version": "0.0.0",
+  "version": "0.0.1",
   "private": true,
   "description": "MCP server that shows local SpatialData stores in Claude and other MCP Apps hosts",
   "type": "module",
