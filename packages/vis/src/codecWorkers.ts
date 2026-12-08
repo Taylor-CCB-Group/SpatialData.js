@@ -26,6 +26,12 @@ export type EnsureCodecWorkersOptions = {
    * single-file build passes a blob URL of `zarrextra/codec-worker`, which is self-contained.
    */
   workerUrl?: string | URL;
+  /**
+   * Decode workers in the pool. Defaults to zarrextra's `defaultWorkerCount()`:
+   * all but two cores, from 2 to 8. Read on the first call that enables the
+   * workers, like {@link chunkCacheMaxBytes}.
+   */
+  workers?: number;
 };
 
 let enabled = false;
@@ -110,6 +116,7 @@ export function ensureCodecWorkers(options?: EnsureCodecWorkersOptions): boolean
   enableWorkerChunkDecode({
     cache: chunkCache,
     ...(options?.workerUrl ? { workerUrl: options.workerUrl } : {}),
+    ...(options?.workers !== undefined ? { workers: options.workers } : {}),
   });
   enabled = true;
   return enabled;

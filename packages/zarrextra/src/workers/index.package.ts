@@ -1,11 +1,13 @@
 import {
   createWorkerChunkDecodeControls,
+  defaultWorkerCount,
   type EnableWorkerChunkDecodeOptions,
 } from './workerControls';
 import { defaultWorkerUrl } from './workerUrl.package';
 
 export type { ChunkCache, GetWorkerOptions } from '@fideus-labs/fizarrita';
 export type { EnableWorkerChunkDecodeOptions };
+export { defaultWorkerCount };
 
 const controls = createWorkerChunkDecodeControls(defaultWorkerUrl);
 
