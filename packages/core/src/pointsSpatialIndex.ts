@@ -554,6 +554,14 @@ export class PointsSpatialIndexSource {
     for (let band = this.L; band >= level; band--) {
       // band L starts at F[f]; band j < L starts where band j + 1 ends
       const start = band === this.L ? F[feature] : (await this.featureOffsets(band + 1))[feature];
+      const end = band === 0 ? F[feature + 1] : (await this.featureOffsets(band))[feature];
+      if (end <= start) continue;
+      // the index costs at least one chunk of `tile` and of `count`; a block smaller
+      // than that is cheaper to read whole (uncompressed sizes: a proxy)
+      if ((end - start) * this.dims <= 2 * (await this.featureTileChunk(band))) {
+        out.push({ table: 'feature', lo: start, hi: end, feature });
+        continue;
+      }
       const tiles = await this.featureTiles(band, feature);
       const { ix0, ix1, iy0, iy1, ny } = this.tileSpan(grids[band], bounds);
       for (let ix = ix0; ix <= ix1; ix++) {
@@ -683,6 +691,12 @@ export class PointsSpatialIndexSource {
       () => this.featureTilesCache.deleteIf(key, entry)
     );
     return entry.promise;
+  }
+
+  /** Entries in one chunk of a band's feature-tile `tile` array (≤ its length). */
+  private async featureTileChunk(band: number): Promise<number> {
+    const arr = await this.open(`${FEATURE_TILES_GROUP}/${band}/tile`);
+    return Math.min(arr.chunks[0], arr.shape[0]);
   }
 
   /** A feature's entries `[lo, hi)` in a band's feature-tile index: two integers of `ptr`. */

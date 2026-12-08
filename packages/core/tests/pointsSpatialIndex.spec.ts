@@ -166,6 +166,19 @@ describe('reading one feature in one region', () => {
     expect(pair.rowsRead).toBeLessThan(expected.counts[3] / 4);
     expect(pairBytes).toBeLessThan(store.pointBytes());
   });
+
+  it('reads a block smaller than an index chunk without the index', async () => {
+    // Delta's coarse-band blocks are each smaller than one chunk of the index
+    const result = await elements.pair.loadPointsZarrInBounds({
+      bounds: { minX: 0, minY: 0, maxX: 1000, maxY: 600 },
+      featureCodes: [3],
+      pointBudget: 50,
+    });
+    expect(result.levels[0]).toBeGreaterThan(0);
+    const indexReads = store.reads.filter((r) => /feature_tiles\/\d+\/(tile|count)\/c/.test(r.key));
+    expect(indexReads).toEqual([]);
+    expect(result.rowsRead).toBeGreaterThan(0);
+  });
 });
 
 describe('read stats', () => {
