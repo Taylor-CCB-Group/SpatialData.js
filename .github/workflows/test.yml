@@ -363,6 +363,13 @@ jobs:
           path: test-fixtures/codecs
           key: ${{ runner.os }}-fixtures-codecs-${{ hashFiles('scripts/vendor-openjph-for-python.mjs', 'python/spatialdata-js-util/scripts/**', 'python/spatialdata-js-util/src/**', 'python/spatialdata-js-util/pyproject.toml', 'python/spatialdata-js-util/uv.lock') }}
 
+      # Generated on demand by rfc3Points.test.ts, like the codec fixtures.
+      - name: Cache generated RFC 3 fixture
+        uses: actions/cache@v6
+        with:
+          path: test-fixtures/rfc3-points
+          key: ${{ runner.os }}-fixtures-rfc3-${{ hashFiles('python/rfc3/**', 'python/spatialdata-js-util/src/spatialdata_js_util/rfc3_feature_tiles.py') }}
+
       - name: Run spatialdata-js-util tests
         run: uv run --directory python/spatialdata-js-util --extra write --extra tui pytest
 

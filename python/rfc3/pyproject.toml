@@ -1,0 +1,16 @@
+[project]
+name = "spatialdata-test-fixtures-rfc3"
+version = "0.1.0"
+description = "RFC 3 (tiled points) test fixture for SpatialData.ts, from the RFC's draft writer"
+requires-python = ">=3.12"
+dependencies = [
+    # LucaMarconato/spatialdata#13; bump with the RFC
+    "spatialdata @ git+https://github.com/LucaMarconato/spatialdata@fbc498c32c1fa00f92f0a4ba3c9cedfa27f91001",
+    "spatialdata-js-util",
+]
+
+[tool.uv]
+package = false
+
+[tool.uv.sources]
+spatialdata-js-util = { path = "../spatialdata-js-util", editable = true }
