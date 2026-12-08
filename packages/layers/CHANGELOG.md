@@ -1,5 +1,12 @@
 # @spatialdata/layers
 
+## 0.18.0
+
+### Patch Changes
+
+- Updated dependencies [[`fb1090c`](https://github.com/Taylor-CCB-Group/SpatialData.js/commit/fb1090ce5dbacb0414581bc7f41fdcde1f7797c6), [`62c25d7`](https://github.com/Taylor-CCB-Group/SpatialData.js/commit/62c25d7da0cbc05ab889fd886f9f87663577fdfa), [`fb1090c`](https://github.com/Taylor-CCB-Group/SpatialData.js/commit/fb1090ce5dbacb0414581bc7f41fdcde1f7797c6)]:
+  - @spatialdata/core@0.18.0
+
 ## 0.17.1
 
 ### Patch Changes

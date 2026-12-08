@@ -1,5 +1,12 @@
 # @spatialdata/avivatorish
 
+## 0.18.0
+
+### Patch Changes
+
+- Updated dependencies [[`f717097`](https://github.com/Taylor-CCB-Group/SpatialData.js/commit/f717097dec9c0e676110670e5337e03597de3ec6)]:
+  - zarrextra@0.8.0
+
 ## 0.17.1
 
 ## 0.17.0
