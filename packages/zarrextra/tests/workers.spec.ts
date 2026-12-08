@@ -12,6 +12,7 @@ import {
 vi.mock('@fideus-labs/worker-pool', () => {
   class MockWorkerPool {
     terminateWorkers = vi.fn();
+    constructor(readonly size: number) {}
   }
   return { WorkerPool: MockWorkerPool };
 });
@@ -44,6 +45,31 @@ describe('worker chunk decode setup', () => {
       kind: 'fizarrita',
     });
     expect(backend.kind === 'fizarrita' && backend.options?.workerUrl).toBeTruthy();
+  });
+
+  it.each([
+    [undefined, 4],
+    [1, 2],
+    [4, 2],
+    [6, 4],
+    [12, 8],
+    [32, 8],
+  ])('starts a default pool sized for %s cores at %s workers', (cores, size) => {
+    vi.stubGlobal('navigator', { hardwareConcurrency: cores });
+    try {
+      expect(enableWorkerChunkDecode()).toMatchObject({ size });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('takes an explicit worker count, and refuses one that is not a positive integer', () => {
+    expect(enableWorkerChunkDecode({ workers: 3 })).toMatchObject({ size: 3 });
+    for (const bad of [0, -1, 2.5, Number.NaN]) {
+      expect(() => enableWorkerChunkDecode({ workers: bad })).toThrow(RangeError);
+    }
+    // A refused count leaves the running pool in place.
+    expect(getChunkDecodeBackend().kind).toBe('fizarrita');
   });
 
   it('resets to main-thread decode on disable', () => {

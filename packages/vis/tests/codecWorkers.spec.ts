@@ -86,6 +86,19 @@ describe('ensureCodecWorkers', () => {
     expect(cache?.get('store_0:/0:c/0/1')).toBeDefined();
   });
 
+  it('passes a worker count through, and leaves the default to zarrextra otherwise', async () => {
+    installWorker();
+    const { ensureCodecWorkers } = await import('../src/codecWorkers');
+    ensureCodecWorkers({ workers: 6 });
+    expect(enableWorkerChunkDecode.mock.calls.at(-1)?.[0]?.workers).toBe(6);
+
+    vi.resetModules();
+    enableWorkerChunkDecode.mockClear();
+    const fresh = await import('../src/codecWorkers');
+    fresh.ensureCodecWorkers();
+    expect(enableWorkerChunkDecode.mock.calls.at(-1)?.[0]).not.toHaveProperty('workers');
+  });
+
   it('reads the ceiling only on the call that builds the cache', async () => {
     installWorker();
     const { ensureCodecWorkers, getChunkCache } = await import('../src/codecWorkers');
