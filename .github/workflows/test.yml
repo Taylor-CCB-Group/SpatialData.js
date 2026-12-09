@@ -339,18 +339,18 @@ jobs:
         run: pnpm test:fixtures:generate:0.7.2
 
       # Same path and key as the production-browser job's cache, deliberately:
-      # both jobs want the same 0.8.0 blobs store, so whichever runs first
+      # both jobs want the same 0.9.0 blobs store, so whichever runs first
       # populates it and the other hits instead of generating it a second time.
-      - name: Cache generated test fixtures (0.8.0)
-        id: cache-fixtures-080
+      - name: Cache generated test fixtures (0.9.0)
+        id: cache-fixtures-090
         uses: actions/cache@v6
         with:
-          path: test-fixtures/v0.8.0
-          key: ${{ runner.os }}-fixtures-v0.8.0-${{ hashFiles('python/scripts/generate_fixtures.py', 'python/v0.8.0/**') }}
+          path: test-fixtures/v0.9.0
+          key: ${{ runner.os }}-fixtures-v0.9.0-${{ hashFiles('python/scripts/generate_fixtures.py', 'python/v0.9.0/**') }}
 
-      - name: Generate test fixtures (Python spatialdata 0.8.0)
-        if: steps.cache-fixtures-080.outputs.cache-hit != 'true'
-        run: pnpm test:fixtures:generate:0.8.0
+      - name: Generate test fixtures (Python spatialdata 0.9.0)
+        if: steps.cache-fixtures-090.outputs.cache-hit != 'true'
+        run: pnpm test:fixtures:generate:0.9.0
 
       # The codec fixtures are generated on demand by codecFixtures.test.ts during
       # the integration run, not by a step here. The old single `test-fixtures`
@@ -445,25 +445,25 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # Same path and key as the `test` job's 0.8.0 cache. This job only needs a
-      # v0.8.0 blobs store, which is exactly what that job already builds, so
+      # Same path and key as the `test` job's 0.9.0 cache. This job only needs a
+      # v0.9.0 blobs store, which is exactly what that job already builds, so
       # sharing the entry means the store is generated once per key rather than
       # once per job. Whichever job runs first populates it; on a cold cache both
       # may generate, which actions/cache tolerates (the second save is a no-op).
       #
       # Generating straight into test-fixtures/ is also why there is no longer a
-      # symlink step: the browser consumer serves /test-fixtures/v0.8.0/... and
+      # symlink step: the browser consumer serves /test-fixtures/v0.9.0/... and
       # now finds it in place.
-      - name: Cache generated production browser fixtures (0.8.0)
+      - name: Cache generated production browser fixtures (0.9.0)
         id: cache-production-browser-fixtures
         uses: actions/cache@v6
         with:
-          path: test-fixtures/v0.8.0
-          key: ${{ runner.os }}-fixtures-v0.8.0-${{ hashFiles('python/scripts/generate_fixtures.py', 'python/v0.8.0/**') }}
+          path: test-fixtures/v0.9.0
+          key: ${{ runner.os }}-fixtures-v0.9.0-${{ hashFiles('python/scripts/generate_fixtures.py', 'python/v0.9.0/**') }}
 
-      - name: Generate test fixtures (Python spatialdata 0.8.0)
+      - name: Generate test fixtures (Python spatialdata 0.9.0)
         if: steps.cache-production-browser-fixtures.outputs.cache-hit != 'true'
-        run: pnpm test:fixtures:generate:0.8.0
+        run: pnpm test:fixtures:generate:0.9.0
 
       - name: Build and browser-test the production browser consumer
         run: pnpm test:browser:production

@@ -46,7 +46,7 @@ import { fileURLToPath } from 'node:url';
  * not worth it as routine version bookkeeping, and it is not a substitute for
  * pinning the encoding.
  */
-export const FIXTURE_VERSIONS = ['0.5.0', '0.6.1', '0.7.2', '0.8.0'] as const;
+export const FIXTURE_VERSIONS = ['0.5.0', '0.6.1', '0.7.2', '0.9.0'] as const;
 
 export type FixtureVersion = (typeof FIXTURE_VERSIONS)[number];
 

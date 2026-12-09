@@ -106,7 +106,7 @@ describe('stores', () => {
   });
 });
 
-const fixtures = fileURLToPath(new URL('../../../test-fixtures/v0.8.0/', import.meta.url));
+const fixtures = fileURLToPath(new URL('../../../test-fixtures/v0.9.0/', import.meta.url));
 
 // Reads through the built core in Node, which is how the published server runs.
 describe.skipIf(!existsSync(join(fixtures, 'blobs.zarr')))('describeStore', () => {

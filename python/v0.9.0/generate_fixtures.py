@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
-Generate test fixtures using spatialdata library (version 0.8.0).
+Generate test fixtures using spatialdata library (version 0.9.0).
 
-This script generates spatialdata zarr stores for testing with spatialdata 0.8.0.
-It runs in the python/v0.8.0/ environment which has spatialdata==0.8.0 pinned.
+This script generates spatialdata zarr stores for testing with spatialdata 0.9.0.
+It runs in the python/v0.9.0/ environment which has spatialdata==0.9.0 pinned.
 """
 
 import sys
@@ -15,10 +15,10 @@ sys.path.insert(0, str(script_dir.parent / "scripts"))
 
 
 def generate_fixtures(output_dir: Path):
-    """Generate test fixtures for spatialdata version 0.8.0."""
+    """Generate test fixtures for spatialdata version 0.9.0."""
     from spatialdata.datasets import blobs
     import spatialdata as sd
-    version = "0.8.0"
+    version = "0.9.0"
     print(f"Generating fixtures for spatialdata version {version}...")
 
     # Verify we're using the correct version
@@ -101,7 +101,7 @@ def main():
     import argparse
 
     parser = argparse.ArgumentParser(
-        description="Generate test fixtures for SpatialData.ts using spatialdata 0.8.0"
+        description="Generate test fixtures for SpatialData.ts using spatialdata 0.9.0"
     )
     parser.add_argument(
         "--output-dir",

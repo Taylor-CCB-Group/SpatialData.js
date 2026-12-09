@@ -51,7 +51,7 @@ describe.each(FIXTURE_VERSIONS)('AnnData reading - spatialdata v%s', (version) =
     const index = await table.loadObsIndex();
 
     // Decoded row labels, not a lazy handle and not the mask/values plumbing:
-    // on 0.8.0 the index is a nullable-string-array group, so getting real
+    // from 0.8.0 the index is a nullable-string-array group, so getting real
     // strings out is the whole point of the assertion.
     expect(index).toHaveLength(EXPECTED_OBS_ROWS);
     expect(index.every((label) => typeof label === 'string' && label.length > 0)).toBe(true);
@@ -106,7 +106,7 @@ describe.each(FIXTURE_VERSIONS)('Known gap: anndata.js var names - spatialdata v
     //
     //   0.5.0 (zarr v2)  returns a lazy `zarr.Array` handle, no decoding
     //   0.6.1 / 0.7.2    throws on the zarr v3 string dtype
-    //   0.8.0            throws on the nullable-string-array group
+    //   0.9.0            throws on the nullable-string-array group (as on 0.8.0)
     //
     // The 0.5.0 case is the dangerous one: it *resolves*, so a caller that
     // awaits it gets an object rather than names and silently falls back to
@@ -149,7 +149,7 @@ describe.each(FIXTURE_VERSIONS)('Multiscale level resolution - spatialdata v%s',
     // `s0`/`s1`/`s2` from 0.8.0. Pinning either spelling here would be pinning
     // the bug; what must hold is that every name `scaleLevels` reports is a node
     // that exists on disk. A positional fallback would still return three plausible
-    // names on 0.8.0, and this is what catches that they address nothing.
+    // names from 0.8.0 on, and this is what catches that they address nothing.
     const elementStore = image.getStore();
     for (const level of levels) {
       const metadata = await Promise.all([

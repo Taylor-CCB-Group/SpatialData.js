@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = ">=3.12"
 resolution-markers = [
     "python_full_version >= '3.14' and sys_platform == 'win32'",
@@ -2189,6 +2189,12 @@ wheels = [
 ]
 
 [package.optional-dependencies]
+datasets = [
+    { name = "anndata" },
+    { name = "pooch" },
+    { name = "pyyaml" },
+    { name = "tqdm" },
+]
 settings = [
     { name = "pydantic-settings" },
     { name = "python-dotenv" },
@@ -2211,15 +2217,6 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/50/17/c6a81d91781734bd10d7842c32de665f34395b4db234abdc80dac271632b/session_info2-0.4.1.tar.gz", hash = "sha256:3bb2bf7b73b2e13a1737e9aa91a6dae55e2c49e83bee973f24245f31ae264a1f", size = 25207, upload-time = "2026-04-08T11:30:55.959Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/5e/d7/6893c9c2a52e4bcbeca2a2bf2aee970a686cc7bf555f97db13b00f35250e/session_info2-0.4.1-py3-none-any.whl", hash = "sha256:423b3f6bb7023433cfc3f791a6fdbb6a2cfbe226770ae6c127c3b2c4cf5a9d56", size = 17696, upload-time = "2026-04-08T11:30:54.707Z" },
-]
-
-[[package]]
-name = "setuptools"
-version = "84.2.1"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/70/b3/c19426f783614d625699a4b247faf628ea9ab1db228674491767b417f9e1/setuptools-84.2.1.tar.gz", hash = "sha256:3ff8b3b5492a0aa66960f4419365a86b84e013070d4313e4d4a6894f5d64d6bc", size = 1230289, upload-time = "2026-10-20T19:01:37.742Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/ef/55/6dc6d6bb953bdfc52519a0059592c52b6e3b8ad51cf8256dffceb55b0610/setuptools-84.2.1-py3-none-any.whl", hash = "sha256:ca140b45d5325a9478f880e351484f62fef15f336462e449ca0c03c873d589c2", size = 876263, upload-time = "2026-10-20T19:01:35.678Z" },
 ]
 
 [[package]]
@@ -2316,7 +2313,7 @@ wheels = [
 
 [[package]]
 name = "spatialdata"
-version = "0.8.0"
+version = "0.9.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "anndata" },
@@ -2339,7 +2336,7 @@ dependencies = [
     { name = "rich" },
     { name = "scikit-image" },
     { name = "scipy" },
-    { name = "setuptools" },
+    { name = "scverse-misc", extra = ["datasets"] },
     { name = "shapely" },
     { name = "spatial-image" },
     { name = "typing-extensions" },
@@ -2348,9 +2345,9 @@ dependencies = [
     { name = "xarray-spatial" },
     { name = "zarr" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/b7/70/e575bc26b0410cf1349f5115b55d8d119edd6b2cf18e32ab84e222ee17e3/spatialdata-0.8.0.tar.gz", hash = "sha256:14143788a1de83302f8e83a29dd723b2d4e82f5b130d840409822fbf3a778e25", size = 369880, upload-time = "2026-07-02T20:42:20.597Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/34/80/3a7f4b27c823cd0b2c8b9b4746e65611c554c1436ffa57900fb2a3ecc189/spatialdata-0.9.0.tar.gz", hash = "sha256:30f7099d809f28a857ecbc9b29ceaa1b7e6018866dce53995e0a9da43f9f70f8", size = 405137, upload-time = "2026-11-13T13:23:53.218Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/cf/08/f5cac3e58d1bb092bfb6015104e6cce925bbe10a2cae44428c790d4e5d06/spatialdata-0.8.0-py3-none-any.whl", hash = "sha256:75139b0df0e27c4573141a8dbe6b3301b47231571505926ad6a633c046ec1010", size = 202596, upload-time = "2026-07-02T20:42:19.268Z" },
+    { url = "https://files.pythonhosted.org/packages/aa/9c/e3dd674b9aa6057563dc22421bba567936d5fb80bc93b1c6995a96f49f2a/spatialdata-0.9.0-py3-none-any.whl", hash = "sha256:34ad035b4c5eae20aa8de69c5376aeea05672503d01c9ad6788b67556cf0ac57", size = 216901, upload-time = "2026-11-13T13:23:51.32Z" },
 ]
 
 [[package]]

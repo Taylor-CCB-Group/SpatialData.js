@@ -192,7 +192,7 @@ updates:
   - package-ecosystem: uv
     directories:
       - /python/v0.7.2
-      - /python/v0.8.0
+      - /python/v0.9.0
     schedule:
       interval: weekly
       day: monday
@@ -216,7 +216,7 @@ updates:
   # (dependabot-core#14073) — and receiving those is what these directories are
   # here for. Ignoring the one dependency keeps the rest of the stack moving.
   #
-  # v0.7.2 and v0.8.0 are deliberately excluded: both already run setuptools 83
+  # v0.7.2 and v0.9.0 are deliberately excluded: both already run setuptools 83
   # uncapped, so this rule would pin them there for good, security fixes included.
   - package-ecosystem: uv
     directories:

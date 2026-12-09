@@ -25,7 +25,7 @@ const RESOURCE_URI = 'ui://spatialdata/probe.html';
  */
 const DEFAULT_STORE_URLS = [
   'https://oranus.cmd.ox.ac.uk/publicprojects/project/13/spatial/Atera_v1_WTA_Kidney_non_diseased_FFPE.zarr',
-  'http://localhost:38473/test-fixtures/v0.8.0/blobs.zarr',
+  'http://localhost:38473/test-fixtures/v0.9.0/blobs.zarr',
 ];
 
 function listEnv(name: string): string[] {
