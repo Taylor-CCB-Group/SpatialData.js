@@ -9,7 +9,7 @@ dependencies = [
     # still imports at runtime: 83 fails with ModuleNotFoundError before writing
     # anything (verified). GHSA-h35f-9h28-mq5c, first patched in 83, is an
     # sdist-build issue, and this environment only installs wheels and runs one
-    # script, so it never reaches the affected path. v0.7.2 and v0.8.0 do not
+    # script, so it never reaches the affected path. v0.7.2 and v0.9.0 do not
     # need this cap and are deliberately left uncapped.
     #
     # `uv lock --upgrade` is unsafe here for a related reason: a newer anndata

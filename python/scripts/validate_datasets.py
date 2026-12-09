@@ -20,7 +20,7 @@ from multiprocessing import Pool, cpu_count
 # The spatialdata releases to validate against, oldest first. Each needs a
 # matching python/v<version>/ environment; keep in step with VERSIONS in
 # generate_fixtures.py.
-VERSIONS = ["0.5.0", "0.6.1", "0.7.2", "0.8.0"]
+VERSIONS = ["0.5.0", "0.6.1", "0.7.2", "0.9.0"]
 
 
 @dataclass

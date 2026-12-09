@@ -7,7 +7,7 @@ import { decodeShapesGeometryInWorker } from '@spatialdata/core/workers';
 import { useEffect, useState } from 'react';
 
 const shapesParquetUrl = new URL(
-  '/test-fixtures/v0.8.0/blobs.zarr/shapes/blobs_polygons/shapes.parquet',
+  '/test-fixtures/v0.9.0/blobs.zarr/shapes/blobs_polygons/shapes.parquet',
   window.location.href
 ).href;
 

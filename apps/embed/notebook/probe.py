@@ -18,7 +18,7 @@ def _():
     # A public HTTPS store and a loopback one (`pnpm test:server`); STORE_URLS overrides.
     store_urls = os.environ.get("STORE_URLS", "").split(",") if os.environ.get("STORE_URLS") else [
         "https://oranus.cmd.ox.ac.uk/publicprojects/project/13/spatial/Atera_v1_WTA_Kidney_non_diseased_FFPE.zarr",
-        "http://localhost:38473/test-fixtures/v0.8.0/blobs.zarr",
+        "http://localhost:38473/test-fixtures/v0.9.0/blobs.zarr",
     ]
     return ProbeWidget, json, mo, os, store_urls
 

@@ -3,7 +3,7 @@
 Wrapper script to generate test fixtures for all spatialdata versions.
 
 This script coordinates running the version-specific fixture generation scripts
-located in python/v0.5.0/, python/v0.6.1/, python/v0.7.2/ and python/v0.8.0/.
+located in python/v0.5.0/, python/v0.6.1/, python/v0.7.2/ and python/v0.9.0/.
 
 To add a release: create python/v<version>/ (pyproject.toml pinning
 spatialdata==<version>, plus generate_fixtures.py), add it to VERSIONS below, and
@@ -19,7 +19,7 @@ from pathlib import Path
 
 # Oldest first; the last entry is the current release that docs and
 # single-version CI jobs track.
-VERSIONS = ["0.5.0", "0.6.1", "0.7.2", "0.8.0"]
+VERSIONS = ["0.5.0", "0.6.1", "0.7.2", "0.9.0"]
 
 
 def main():
