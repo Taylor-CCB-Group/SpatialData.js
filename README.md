@@ -134,7 +134,7 @@ Each environment:
 - **spatialdata 0.5.0** uses **OME-NGFF 0.4** format (multiscales at top level) in **zarr v2** stores (consolidated `zmetadata`)
 - **spatialdata 0.6.0+** uses **OME-NGFF 0.5** format (multiscales nested under `ome` key) in **zarr v3** stores (consolidated `zarr.json`)
 - **spatialdata 0.8.0** keeps that layout but renames multiscale dataset paths from `0`/`1`/`2` to `s0`/`s1`/`s2`, and writes the AnnData `obs`/`var` index as a `nullable-string-array` group (a `values` array beside a `mask` array) rather than a plain `string-array` array
-- **spatialdata 0.9.0** writes the same store as 0.8.0 (only the recorded software version differs), so it replaces 0.8.0 in the fixture matrix
+- **spatialdata 0.9.0** writes a store the reader sees as identical to 0.8.0 (zarr metadata and chunks match apart from the recorded software version; parquet differs only in writer version strings and the GeoParquet spec version), so it replaces 0.8.0 in the fixture matrix
 
 #### Editor Setup
 
