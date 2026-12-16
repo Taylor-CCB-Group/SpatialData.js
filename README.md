@@ -27,6 +27,9 @@ pnpm uses the version pinned in `packageManager` in `package.json`. Without mise
 ### Installation
 
 ```bash
+# Once: activate mise in your shell (zsh shown; see the mise docs for others)
+echo 'eval "$(mise activate zsh)"' >> ~/.zshrc && eval "$(mise activate zsh)"
+
 # Once: let mise read .node-version
 mise settings add idiomatic_version_file_enable_tools node
 
