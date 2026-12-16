@@ -16,10 +16,10 @@ joining work on this repository.
 
 ## Working norms
 
-- Use the Node.js and pnpm versions pinned in `package.json` under `volta`.
-  If `node` or `pnpm` is missing or resolves to a different version, prefer
-  Volta-managed commands (for example `$(volta which pnpm)` or `~/.volta/bin/pnpm`) rather
-  than falling back to the Codex app bundled Node or the system Node.
+- Use the Node.js version in `.node-version` and the pnpm version in
+  `packageManager` in `package.json`. If `node` resolves to a different version,
+  run commands through mise (for example `mise exec node@$(cat .node-version) -- pnpm test`)
+  rather than falling back to the Codex app bundled Node or the system Node.
 - Prefer behavioral tests over cache-key unit tests. If a change is
   performance-related, the test should observe runtime side effects (e.g.
   fetch counts), not internal cache hits.

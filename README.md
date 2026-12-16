@@ -18,20 +18,24 @@ This monorepo contains:
 
 ### Prerequisites
 
-- [Volta](https://volta.sh/) for managing the pinned Node.js and pnpm versions
+- [mise](https://mise.jdx.dev/) (or another tool that reads `.node-version`) for the pinned Node.js version
 - Python >= 3.12 (for generating test fixtures)
 - [uv](https://github.com/astral-sh/uv) (Python package manager)
 
-If you prefer not to use Volta, use Node.js >= 20.19 (or 22.12+) and pnpm >= 10.
+pnpm uses the version pinned in `packageManager` in `package.json`. Without mise, use Node.js ^24.15.0 or >= 26 and pnpm >= 11.
 
 ### Installation
 
 ```bash
-# Install Volta once
-curl https://get.volta.sh | bash
+# Once: activate mise in your shell (zsh shown; see the mise docs for others)
+echo 'eval "$(mise activate zsh)"' >> ~/.zshrc && eval "$(mise activate zsh)"
 
-# Restart your shell so Volta is on PATH
-volta install node@26.13.0 pnpm@10.33.0
+# Once: let mise read .node-version
+mise settings add idiomatic_version_file_enable_tools node
+
+# Install the pinned Node.js, and pnpm if you don't have it
+mise install
+npm install -g pnpm
 
 # Install dependencies
 pnpm install
