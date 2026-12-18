@@ -1,5 +1,6 @@
+import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import type { Plugin } from 'vite';
+import { minify, type Plugin } from 'vite';
 
 /**
  * What the single-file viewer builds leave out. Each flag defaults to on in the packages, so the
@@ -52,6 +53,29 @@ export function codecsInWorkerOnly(): Plugin | false {
       if (!id.startsWith(workerCodecPrefix)) return null;
       const codecId = JSON.stringify(id.slice(workerCodecPrefix.length));
       return `import { workerByteCodec } from 'zarrextra/workers';\nexport default workerByteCodec(${codecId});\n`;
+    },
+  };
+}
+
+/**
+ * The codec worker the viewer starts, imported as `zarrextra/codec-worker?raw` so it can become a
+ * blob URL for fizarrita. `?raw` inlines the prebuilt file as it is, unminified; this serves the
+ * same file minified. zarrextra's published worker stays as it is.
+ */
+export function minifiedCodecWorker(): Plugin {
+  return {
+    name: 'embed:minified-codec-worker',
+    enforce: 'pre',
+    async load(id) {
+      const [file, query] = id.split('?');
+      if (query !== 'raw' || !/[\\/]zarrextra[\\/]dist[\\/]codec-worker\.js$/.test(file)) {
+        return null;
+      }
+      const { code, errors } = await minify(file, await readFile(file, 'utf8'), { module: true });
+      if (errors.length > 0) {
+        this.error(`Could not minify ${file}: ${errors.map((e) => e.message).join('; ')}`);
+      }
+      return `export default ${JSON.stringify(code)};`;
     },
   };
 }

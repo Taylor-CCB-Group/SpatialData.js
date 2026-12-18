@@ -1,10 +1,20 @@
 import { defineConfig } from 'vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
-import { codecsInWorkerOnly, embedDefine, withoutFizarritaDefaultWorker } from './vite.embed';
+import {
+  codecsInWorkerOnly,
+  embedDefine,
+  minifiedCodecWorker,
+  withoutFizarritaDefaultWorker,
+} from './vite.embed';
 
 // The viewer View: React, deck.gl, Viv and both workers inlined into one HTML document.
 export default defineConfig(({ mode }) => ({
-  plugins: [withoutFizarritaDefaultWorker(), codecsInWorkerOnly(), viteSingleFile()],
+  plugins: [
+    withoutFizarritaDefaultWorker(),
+    codecsInWorkerOnly(),
+    minifiedCodecWorker(),
+    viteSingleFile(),
+  ],
   define: embedDefine,
   worker: {
     format: 'es',

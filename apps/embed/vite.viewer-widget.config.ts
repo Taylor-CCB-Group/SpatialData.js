@@ -1,10 +1,15 @@
 import { defineConfig } from 'vite';
-import { codecsInWorkerOnly, embedDefine, withoutFizarritaDefaultWorker } from './vite.embed';
+import {
+  codecsInWorkerOnly,
+  embedDefine,
+  minifiedCodecWorker,
+  withoutFizarritaDefaultWorker,
+} from './vite.embed';
 
 // anywidget loads one ES module, and marimo serves it from a virtual path that has no
 // siblings, so workers, codecs and WASM are all inlined into dist/viewer-widget.js.
 export default defineConfig({
-  plugins: [withoutFizarritaDefaultWorker(), codecsInWorkerOnly()],
+  plugins: [withoutFizarritaDefaultWorker(), codecsInWorkerOnly(), minifiedCodecWorker()],
   define: { 'process.env.NODE_ENV': JSON.stringify('production'), ...embedDefine },
   worker: {
     format: 'es',
