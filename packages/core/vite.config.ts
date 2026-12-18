@@ -91,6 +91,15 @@ export default defineConfig({
     },
     rollupOptions: {
       external: (id) => id === VENDORED_PARQUET_WASM || isExternalPackage(id),
+      output: {
+        // The parquet-wasm loader gets a chunk of its own. Shared chunks are also imported
+        // dynamically (`await import('../workers/pointsScan.js')`), and a single-file build
+        // inlines such a chunk's whole namespace, which would keep the main-thread loader, and
+        // its 8.8 MB of WASM, even where `__SPATIALDATA_MAIN_THREAD_DECODE__` turns it off.
+        codeSplitting: {
+          groups: [{ name: 'parquetWasmLoader', test: /src[\\/]parquetWasmLoader\.ts$/ }],
+        },
+      },
     },
     sourcemap: true,
     target: 'es2020',

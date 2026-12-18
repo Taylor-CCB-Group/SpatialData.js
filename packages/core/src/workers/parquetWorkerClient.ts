@@ -1,4 +1,6 @@
-import { tableFromIPC } from 'apache-arrow';
+import { type Table, tableFromIPC } from 'apache-arrow';
+import { AFTER_WORKER_FAILS } from '../mainThreadDecode.js';
+import type { ParquetWasmMetadata } from '../parquetWasmLoader.js';
 import type { PointsFeatureCatalog } from '../pointsTiling.js';
 import type { FlatShapeGeometry } from '../shapesGeometryDecode.js';
 import type { PointsColumnarData } from '../spatialViewFit.js';
@@ -283,7 +285,7 @@ function ensureWorkerListener() {
     startupFailed = true; // After the disable, which clears it.
     console.warn(
       `[@spatialdata/core] parquet worker failed to start (${detail}); ` +
-        'continuing on the main thread. Pass enableParquetWorker({ workerUrl }) with a ' +
+        `${AFTER_WORKER_FAILS}. Pass enableParquetWorker({ workerUrl }) with a ` +
         'bundler-resolved URL for @spatialdata/core/parquet-worker.'
     );
   };
@@ -620,12 +622,12 @@ export function isParquetWorkerEnabled(): boolean {
 function restartAfterCrash(detail: string) {
   if (restartsRemaining <= 0) {
     disableParquetWorker(
-      new Error(`Parquet worker crashed repeatedly (${detail}); continuing on the main thread.`)
+      new Error(`Parquet worker crashed repeatedly (${detail}); ${AFTER_WORKER_FAILS}.`)
     );
     startupFailed = true; // After the disable, which clears it.
     console.warn(
       `[@spatialdata/core] parquet worker crashed ${RESTART_BUDGET} times without ` +
-        `recovering (${detail}); continuing on the main thread.`
+        `recovering (${detail}); ${AFTER_WORKER_FAILS}.`
     );
     return;
   }
@@ -694,7 +696,7 @@ export function enableParquetWorker(options: EnableParquetWorkerOptions = {}) {
         console.warn(
           '[@spatialdata/core] no default parquet worker URL is available in a CommonJS ' +
             'build; pass enableParquetWorker({ workerUrl }) or ({ createWorker }). ' +
-            'Continuing on the main thread.'
+            `${AFTER_WORKER_FAILS}.`
         );
         return;
       }
@@ -707,7 +709,7 @@ export function enableParquetWorker(options: EnableParquetWorkerOptions = {}) {
     console.warn(
       `[@spatialdata/core] parquet worker could not be constructed (${
         error instanceof Error ? error.message : String(error)
-      }); continuing on the main thread.`
+      }); ${AFTER_WORKER_FAILS}.`
     );
     return;
   }
@@ -1201,6 +1203,40 @@ export async function scanMortonRowGroupsInBoundsInWorker(
     throw new Error('Unexpected parquet worker response for scanMortonRowGroupsInBounds');
   }
   return columnarDataFromWorkerResult(result);
+}
+
+/**
+ * A parquet footer read in the worker: the schema as an Arrow table, and the row-group layout
+ * in the shape `readMetadata` gives on the main thread, as plain numbers rather than wasm
+ * handles. Accepts a footer (with its 8-byte tail) or a whole file.
+ */
+export async function readParquetFooterInWorker(
+  footerBytes: Uint8Array
+): Promise<{ schema: Table; metadata: ParquetWasmMetadata }> {
+  ensureParquetWorker();
+  if (!isParquetWorkerEnabled()) {
+    throw new Error('Parquet worker is required for readParquetFooterInWorker');
+  }
+  const result = await postRequest<Extract<ParquetWorkerResponse, { ok: true }>['result']>({
+    type: 'readParquetFooter',
+    footerBytes,
+  });
+  if (result.kind !== 'parquetFooter') {
+    throw new Error('Unexpected parquet worker response for readParquetFooter');
+  }
+  const { numRows, rowGroups } = result;
+  return {
+    schema: tableFromIPC(result.schemaIpc),
+    metadata: {
+      fileMetadata: () => ({ numRows: () => numRows }),
+      numRowGroups: () => rowGroups.length / 3,
+      rowGroup: (index) => ({
+        numRows: () => rowGroups[index * 3],
+        fileOffset: () => rowGroups[index * 3 + 1],
+        compressedSize: () => rowGroups[index * 3 + 2],
+      }),
+    },
+  };
 }
 
 export async function decodeParquetPartsInWorker(

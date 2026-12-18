@@ -8,6 +8,10 @@ import type { Plugin } from 'vite';
 export const embedDefine = {
   // zarrextra's default codec worker URL: the viewer always passes its own.
   'globalThis.__SPATIALDATA_DEFAULT_CODEC_WORKER__': 'false',
+  // Main-thread decode when a worker is missing or fails. Under the CSP the spec requires by
+  // default it cannot run (no `wasm-unsafe-eval`); in an opaque-origin sandbox without a CSP it
+  // is what draws shapes and points, since the parquet worker fails there.
+  'globalThis.__SPATIALDATA_MAIN_THREAD_DECODE__': 'false',
 };
 
 const shim = fileURLToPath(new URL('./src/fizarrita-create-worker.ts', import.meta.url));

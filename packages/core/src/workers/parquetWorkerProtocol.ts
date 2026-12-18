@@ -33,6 +33,11 @@ export type ParquetWorkerRequest =
       sourceFeatureCodes: ArrayLike<number>;
     }
   | {
+      /** A parquet footer's schema and row-group layout, from a footer or a whole file. */
+      type: 'readParquetFooter';
+      footerBytes: Uint8Array;
+    }
+  | {
       type: 'decodeParquetParts';
       parts: Uint8Array[];
       columns?: string[];
@@ -293,6 +298,13 @@ export type ParquetWorkerResponse =
           }
         | { kind: 'streamCancelled' }
         | { kind: 'parquetTable'; tableIpc: Uint8Array }
+        | {
+            kind: 'parquetFooter';
+            schemaIpc: Uint8Array;
+            numRows: number;
+            /** Per row group: rows, file offset and compressed size, in that order. */
+            rowGroups: Float64Array;
+          }
         | { kind: 'catalog'; catalog: PointsFeatureCatalog }
         | { kind: 'rowFeatureCodes'; codes: Int32Array; numRows: number }
         | { kind: 'featureCounts'; codes: Int32Array; counts: Uint32Array }

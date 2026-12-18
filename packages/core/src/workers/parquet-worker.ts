@@ -84,6 +84,35 @@ function handleFilterColumnar(
   };
 }
 
+async function handleReadParquetFooter(
+  request: Extract<ParquetWorkerRequest, { type: 'readParquetFooter' }>
+): Promise<ParquetWorkerResponse> {
+  const { readSchema, readMetadata } = await getParquetModule();
+  if (!readMetadata) {
+    return { ok: false, error: 'parquet-wasm readMetadata is unavailable in parquet worker' };
+  }
+  const schemaIpc = readSchema(request.footerBytes).intoIPCStream();
+  const metadata = readMetadata(request.footerBytes);
+  const count = metadata.numRowGroups();
+  const rowGroups = new Float64Array(count * 3);
+  for (let index = 0; index < count; index++) {
+    const rowGroup = metadata.rowGroup(index);
+    rowGroups[index * 3] = rowGroup.numRows();
+    rowGroups[index * 3 + 1] = Number(rowGroup.fileOffset());
+    rowGroups[index * 3 + 2] = Number(rowGroup.compressedSize());
+    rowGroup.free?.();
+  }
+  return {
+    ok: true,
+    result: {
+      kind: 'parquetFooter',
+      schemaIpc,
+      numRows: metadata.fileMetadata().numRows(),
+      rowGroups,
+    },
+  };
+}
+
 async function handleDecodeParquet(
   request: Extract<ParquetWorkerRequest, { type: 'decodeParquetParts' }>
 ): Promise<ParquetWorkerResponse> {
@@ -834,6 +863,8 @@ async function handleRequest(
   switch (request.type) {
     case 'filterColumnarByFeatureCodes':
       return handleFilterColumnar(request);
+    case 'readParquetFooter':
+      return handleReadParquetFooter(request);
     case 'decodeParquetParts':
       return handleDecodeParquet(request);
     case 'buildFeatureCatalog':

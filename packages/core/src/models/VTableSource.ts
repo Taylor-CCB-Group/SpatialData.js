@@ -2,10 +2,11 @@
 
 import { type Table as ArrowTable, tableFromIPC } from 'apache-arrow';
 import type { Readable } from 'zarrita';
+import { MAIN_THREAD_DECODE } from '../mainThreadDecode.js';
 import { ByteLruCache } from '../memory/byteLruCache.js';
+import { getMainThreadParquetModule, parquetDecode } from '../parquetDecode.js';
 import { storeBackedParquetBlob } from '../parquetStoreBlob.js';
 import {
-  getParquetModule,
   type ParquetModule,
   type ParquetRowGroupReadOptions,
   type ParquetWasmFile,
@@ -254,7 +255,19 @@ function parquetDataEnd(metadata: ParquetWasmMetadata): number {
  * - logic for manipulating spatialdata element paths is shared across all elements.
  */
 export default class SpatialDataTableSource extends AnnDataSource {
-  static parquetModulePromise: Promise<ParquetModule>;
+  private static mainThreadParquet: Promise<ParquetModule> | undefined;
+  /** parquet-wasm on the main thread, loaded on first use. Settable so tests can stub it. */
+  static get parquetModulePromise(): Promise<ParquetModule> {
+    SpatialDataTableSource.mainThreadParquet ??= getMainThreadParquetModule();
+    return SpatialDataTableSource.mainThreadParquet;
+  }
+  static set parquetModulePromise(module: Promise<ParquetModule>) {
+    SpatialDataTableSource.mainThreadParquet = module;
+  }
+  /** Footer and small-table reads, in the parquet worker when it runs. */
+  protected static readonly parquet = parquetDecode(
+    () => SpatialDataTableSource.parquetModulePromise
+  );
   rootAttrs: { softwareVersion: string; formatVersion: string } | null;
   // biome-ignore lint/suspicious/noExplicitAny: elementAttrs type should be a tree-ish thing
   elementAttrs: Record<string, any>;
@@ -341,10 +354,6 @@ export default class SpatialDataTableSource extends AnnDataSource {
     super(params);
 
     // Non-table-specific properties
-    if (!SpatialDataTableSource.parquetModulePromise) {
-      SpatialDataTableSource.parquetModulePromise = getParquetModule();
-    }
-
     this.rootAttrs = null;
     /**
      * This is a map of element paths to their attributes.
@@ -727,9 +736,7 @@ export default class SpatialDataTableSource extends AnnDataSource {
     if (!schemaBytes) {
       return null;
     }
-    const { readSchema } = await SpatialDataTableSource.parquetModulePromise;
-    const wasmSchema = readSchema(schemaBytes);
-    return tableFromIPC(wasmSchema.intoIPCStream());
+    return SpatialDataTableSource.parquet.readSchema(schemaBytes);
   }
 
   private readParquetFooterBytesFromFileBytes(bytes: Uint8Array): Uint8Array | null {
@@ -751,8 +758,7 @@ export default class SpatialDataTableSource extends AnnDataSource {
   private async loadParquetPartMetadataFromFullFile(
     path: string
   ): Promise<ParquetPartMetadata | null> {
-    const { readMetadata, readSchema } = await SpatialDataTableSource.parquetModulePromise;
-    if (!readMetadata) {
+    if (!(await SpatialDataTableSource.parquet.canReadFooter())) {
       return null;
     }
     const fileBytes = await this.loadParquetFileBytesAtPath(path);
@@ -763,13 +769,8 @@ export default class SpatialDataTableSource extends AnnDataSource {
     if (!schemaBytes) {
       return null;
     }
-    const schemaTable = await tableFromIPC(readSchema(schemaBytes).intoIPCStream());
-    return {
-      path,
-      schema: schemaTable.schema,
-      schemaBytes,
-      metadata: readMetadata(schemaBytes),
-    };
+    const { schema, metadata } = await SpatialDataTableSource.parquet.readFooter(schemaBytes);
+    return { path, schema: schema.schema, schemaBytes, metadata };
   }
 
   private async countRowsFromFullParquetFile(path: string): Promise<number> {
@@ -777,8 +778,7 @@ export default class SpatialDataTableSource extends AnnDataSource {
     if (!fileBytes) {
       return 0;
     }
-    const { readParquet } = await SpatialDataTableSource.parquetModulePromise;
-    const table = await tableFromIPC(readParquet(fileBytes, { columns: ['x'] }).intoIPCStream());
+    const table = await SpatialDataTableSource.parquet.readTable(fileBytes, ['x']);
     return table.numRows;
   }
 
@@ -826,21 +826,15 @@ export default class SpatialDataTableSource extends AnnDataSource {
   }
 
   private async loadParquetPartMetadata(path: string): Promise<ParquetPartMetadata | null> {
-    const { readMetadata, readSchema } = await SpatialDataTableSource.parquetModulePromise;
-    if (!readMetadata) {
+    if (!(await SpatialDataTableSource.parquet.canReadFooter())) {
       return null;
     }
     const schemaBytes = await this.loadParquetFooterBytesForPath(path);
     if (!schemaBytes) {
       return null;
     }
-    const schemaTable = await tableFromIPC(readSchema(schemaBytes).intoIPCStream());
-    return {
-      path,
-      schema: schemaTable.schema,
-      schemaBytes,
-      metadata: readMetadata(schemaBytes),
-    };
+    const { schema, metadata } = await SpatialDataTableSource.parquet.readFooter(schemaBytes);
+    return { path, schema: schema.schema, schemaBytes, metadata };
   }
 
   /**
@@ -964,8 +958,7 @@ export default class SpatialDataTableSource extends AnnDataSource {
   private async loadParquetDatasetMetadataUncached(
     parquetPath: string
   ): Promise<ParquetDatasetMetadata | null> {
-    const { readMetadata } = await SpatialDataTableSource.parquetModulePromise;
-    if (!readMetadata || !this.rangeReader()) {
+    if (!this.rangeReader() || !(await SpatialDataTableSource.parquet.canReadFooter())) {
       return null;
     }
 
@@ -1024,6 +1017,11 @@ export default class SpatialDataTableSource extends AnnDataSource {
   }
 
   async canLoadParquetRowGroups(): Promise<boolean> {
+    // Asked before building worker payloads too, so a build without main-thread decode answers
+    // for the worker's parquet-wasm, which always has both (`loadVendoredParquetModule`).
+    if (!MAIN_THREAD_DECODE) {
+      return true;
+    }
     const module = await SpatialDataTableSource.parquetModulePromise;
     return (
       typeof module.readMetadata === 'function' && typeof module.readParquetRowGroup === 'function'
@@ -1060,6 +1058,10 @@ export default class SpatialDataTableSource extends AnnDataSource {
   protected async canStreamParquetByUrl(): Promise<boolean> {
     if (!supportsParquetStreaming()) {
       return false;
+    }
+    // As in `canLoadParquetRowGroups`: the worker's streams depend on this answer too.
+    if (!MAIN_THREAD_DECODE) {
+      return true;
     }
     const module = await SpatialDataTableSource.parquetModulePromise;
     return typeof module.ParquetFile?.fromUrl === 'function';
@@ -1148,6 +1150,10 @@ export default class SpatialDataTableSource extends AnnDataSource {
   protected async parquetPartFileOpeners(
     parquetPath: string
   ): Promise<Array<() => Promise<ParquetWasmFile>> | null> {
+    // These open on the main thread; without that decode, callers take their worker path.
+    if (!MAIN_THREAD_DECODE) {
+      return null;
+    }
     const { ParquetFile } = await SpatialDataTableSource.parquetModulePromise;
     if (!ParquetFile) {
       return null;
@@ -1592,9 +1598,7 @@ export default class SpatialDataTableSource extends AnnDataSource {
   private async loadMultipartParquetTableFromPartPaths(
     parquetPath: string,
     partPaths: string[],
-    columns: string[] | undefined,
-    readParquet: ParquetModule['readParquet'],
-    readSchema: ParquetModule['readSchema']
+    columns: string[] | undefined
   ): Promise<ArrowTable> {
     const tables: ArrowTable[] = [];
     for (const partPath of partPaths) {
@@ -1602,15 +1606,7 @@ export default class SpatialDataTableSource extends AnnDataSource {
       if (!parquetBytes) {
         throw new Error(`Failed to load parquet part at ${partPath}.`);
       }
-      tables.push(
-        await this.readParquetTableFromFileBytes(
-          parquetBytes,
-          columns,
-          readParquet,
-          readSchema,
-          parquetPath
-        )
-      );
+      tables.push(await this.readParquetTableFromFileBytes(parquetBytes, columns, parquetPath));
     }
     if (tables.length === 0) {
       throw new Error(`Failed to load multipart parquet data from ${parquetPath}.`);
@@ -1733,14 +1729,8 @@ export default class SpatialDataTableSource extends AnnDataSource {
       throw new Error(`No row groups available for ${parquetPath}.`);
     }
 
-    const { readSchema } = await SpatialDataTableSource.parquetModulePromise;
     const resolvedColumns = columns?.length
-      ? await this.resolveParquetTableColumns(
-          parquetPath,
-          columns,
-          readSchema,
-          dataset.parts[0]?.schemaBytes
-        )
+      ? await this.resolveParquetTableColumns(parquetPath, columns, dataset.parts[0]?.schemaBytes)
       : undefined;
     const readOptions: ParquetRowGroupReadOptions | undefined = resolvedColumns?.length
       ? { columns: resolvedColumns }
@@ -1779,8 +1769,6 @@ export default class SpatialDataTableSource extends AnnDataSource {
     columns: string[] | undefined,
     maxRows: number
   ): Promise<ArrowTable> {
-    const { readParquet, readSchema } = await SpatialDataTableSource.parquetModulePromise;
-
     const dataset = await this.loadParquetDatasetMetadata(parquetPath);
     let partPaths: string[] = [];
     if (dataset?.parts.length) {
@@ -1805,8 +1793,6 @@ export default class SpatialDataTableSource extends AnnDataSource {
       const partTable = await this.readParquetTableFromFileBytes(
         parquetBytes,
         columns,
-        readParquet,
-        readSchema,
         parquetPath
       );
       if (partTable.numRows <= remaining) {
@@ -1853,7 +1839,6 @@ export default class SpatialDataTableSource extends AnnDataSource {
   private async resolveParquetTableColumns(
     parquetPath: string,
     columns: string[] | undefined,
-    readSchema: ParquetModule['readSchema'],
     schemaBytesFromPath?: Uint8Array | null
   ): Promise<string[] | undefined> {
     if (!columns?.length) {
@@ -1864,8 +1849,7 @@ export default class SpatialDataTableSource extends AnnDataSource {
     try {
       const schemaBytes = schemaBytesFromPath ?? (await this.loadParquetSchemaBytes(parquetPath));
       if (schemaBytes) {
-        const wasmSchema = readSchema(schemaBytes);
-        const arrowTableForSchema = await tableFromIPC(wasmSchema.intoIPCStream());
+        const arrowTableForSchema = await SpatialDataTableSource.parquet.readSchema(schemaBytes);
         indexColumnName = tableToIndexColumnName(arrowTableForSchema);
       }
     } catch (e: unknown) {
@@ -1882,8 +1866,6 @@ export default class SpatialDataTableSource extends AnnDataSource {
   private async readParquetTableFromFileBytes(
     parquetBytes: Uint8Array,
     columns: string[] | undefined,
-    readParquet: ParquetModule['readParquet'],
-    readSchema: ParquetModule['readSchema'],
     parquetPath: string
   ): Promise<ArrowTable> {
     let normalizedBytes = parquetBytes;
@@ -1893,36 +1875,24 @@ export default class SpatialDataTableSource extends AnnDataSource {
 
     let resolvedColumns = columns;
     if (columns?.length) {
-      resolvedColumns = await this.resolveParquetTableColumns(parquetPath, columns, readSchema);
-      const wasmSchema = readSchema(normalizedBytes);
-      const arrowTableForSchema = await tableFromIPC(wasmSchema.intoIPCStream());
+      resolvedColumns = await this.resolveParquetTableColumns(parquetPath, columns);
+      const arrowTableForSchema = await SpatialDataTableSource.parquet.readSchema(normalizedBytes);
       const indexColumnName = tableToIndexColumnName(arrowTableForSchema);
       if (indexColumnName && resolvedColumns && !resolvedColumns.includes(indexColumnName)) {
         resolvedColumns = [...resolvedColumns, indexColumnName];
       }
     }
 
-    const wasmTable = readParquet(
-      normalizedBytes,
-      resolvedColumns?.length ? { columns: resolvedColumns } : undefined
-    );
-    return tableFromIPC(wasmTable.intoIPCStream());
+    return SpatialDataTableSource.parquet.readTable(normalizedBytes, resolvedColumns);
   }
 
   private async loadMultipartParquetTable(
     parquetPath: string,
     columns: string[] | undefined,
-    dataset: ParquetDatasetMetadata,
-    readParquet: ParquetModule['readParquet'],
-    readSchema: ParquetModule['readSchema']
+    dataset: ParquetDatasetMetadata
   ): Promise<ArrowTable> {
     const resolvedColumns = columns?.length
-      ? await this.resolveParquetTableColumns(
-          parquetPath,
-          columns,
-          readSchema,
-          dataset.parts[0]?.schemaBytes
-        )
+      ? await this.resolveParquetTableColumns(parquetPath, columns, dataset.parts[0]?.schemaBytes)
       : undefined;
 
     const tables: ArrowTable[] = [];
@@ -1931,11 +1901,7 @@ export default class SpatialDataTableSource extends AnnDataSource {
       if (!parquetBytes) {
         throw new Error(`Failed to load parquet part at ${part.path}.`);
       }
-      const wasmTable = readParquet(
-        parquetBytes,
-        resolvedColumns?.length ? { columns: resolvedColumns } : undefined
-      );
-      tables.push(await tableFromIPC(wasmTable.intoIPCStream()));
+      tables.push(await SpatialDataTableSource.parquet.readTable(parquetBytes, resolvedColumns));
     }
 
     if (tables.length === 0) {
@@ -1948,35 +1914,21 @@ export default class SpatialDataTableSource extends AnnDataSource {
     parquetPath: string,
     columns?: string[]
   ): Promise<ArrowTable> {
-    const { readParquet, readSchema } = await SpatialDataTableSource.parquetModulePromise;
-
     const dataset = await this.loadParquetDatasetMetadata(parquetPath);
     if (dataset && dataset.parts.length > 1) {
-      return this.loadMultipartParquetTable(parquetPath, columns, dataset, readParquet, readSchema);
+      return this.loadMultipartParquetTable(parquetPath, columns, dataset);
     }
 
     const partPaths = await this.discoverMultipartPartPaths(parquetPath);
     if (partPaths.length > 1) {
-      return this.loadMultipartParquetTableFromPartPaths(
-        parquetPath,
-        partPaths,
-        columns,
-        readParquet,
-        readSchema
-      );
+      return this.loadMultipartParquetTableFromPartPaths(parquetPath, partPaths, columns);
     }
 
     const parquetBytes = await this.loadParquetBytes(parquetPath);
     if (!parquetBytes) {
       throw new Error('Failed to load parquet data from store.');
     }
-    return this.readParquetTableFromFileBytes(
-      parquetBytes,
-      columns,
-      readParquet,
-      readSchema,
-      parquetPath
-    );
+    return this.readParquetTableFromFileBytes(parquetBytes, columns, parquetPath);
   }
 
   // TABLE-SPECIFIC METHODS

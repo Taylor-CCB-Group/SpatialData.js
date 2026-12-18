@@ -1,6 +1,7 @@
 import type { Vector } from 'apache-arrow';
 import { toNumberValues } from '../arrowNumbers.js';
 import { drainStream } from '../asyncStream.js';
+import { MAIN_THREAD_DECODE } from '../mainThreadDecode.js';
 import {
   decodeIntStat,
   decodeUnsignedIntStat,
@@ -667,6 +668,9 @@ export default class SpatialDataPointsSource extends SpatialDataTableSource {
       signal?: AbortSignal;
     }
   ): AsyncGenerator<PointsLoadProgress, PointsLoadResult | null> {
+    if (!MAIN_THREAD_DECODE) {
+      return null;
+    }
     const partUrls = await this.resolveStreamablePartUrls(parquetPath);
     if (!partUrls) {
       return null;
@@ -1410,12 +1414,6 @@ export default class SpatialDataPointsSource extends SpatialDataTableSource {
       abort?: AbortSignal;
     }
   ) {
-    const { ParquetFile } = await SpatialDataTableSource.parquetModulePromise;
-    if (!ParquetFile) {
-      // `canStreamMatchingScan` already checked for this; belt and braces, since
-      // silently yielding nothing here would look like "the gene has no points".
-      throw new Error('ParquetFile.stream is unavailable for the feature scan.');
-    }
     const { tableFromIPC } = await import('apache-arrow');
     const { Float32PointBuffer, Int32PointBuffer, scanTableByFeatureCodes } = await import(
       '../workers/pointsScan.js'
@@ -1522,6 +1520,13 @@ export default class SpatialDataPointsSource extends SpatialDataTableSource {
       };
     }
 
+    // Only now, past the worker branch: a build without main-thread decode never loads it.
+    const { ParquetFile } = await SpatialDataTableSource.parquetModulePromise;
+    if (!ParquetFile) {
+      // `canStreamMatchingScan` already checked for this; belt and braces, since
+      // silently yielding nothing here would look like "the gene has no points".
+      throw new Error('ParquetFile.stream is unavailable for the feature scan.');
+    }
     for (const [partIndex, url] of partUrls.entries()) {
       if (matchedRows >= options.memoryCap) {
         break;
