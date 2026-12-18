@@ -6,6 +6,7 @@ import {
 import { defaultWorkerUrl } from './workerUrl.source';
 
 export type { ChunkCache, GetWorkerOptions } from '@fideus-labs/fizarrita';
+export { decodeBytesInWorker, type WorkerByteCodec, workerByteCodec } from './workerByteCodec';
 export type { EnableWorkerChunkDecodeOptions };
 export { defaultWorkerCount };
 

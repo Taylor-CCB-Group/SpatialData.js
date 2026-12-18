@@ -29,3 +29,29 @@ export function withoutFizarritaDefaultWorker(): Plugin {
     },
   };
 }
+
+const workerCodecIds = new Set(['blosc', 'zstd', 'lz4']);
+const workerCodecPrefix = '\0embed:worker-codec:';
+
+/**
+ * Main-thread blosc, zstd and lz4, which zarrita loads on its own for arrays it reads outside
+ * the worker pool (points-zarr's string columns, for instance). The flag that leaves out
+ * main-thread parquet leaves these out too: zarrita gets codecs that send the bytes to the
+ * codec worker, which already carries the same WASM. For the main bundle only.
+ */
+export function codecsInWorkerOnly(): Plugin | false {
+  if (embedDefine['globalThis.__SPATIALDATA_MAIN_THREAD_DECODE__'] !== 'false') return false;
+  return {
+    name: 'embed:codecs-in-worker-only',
+    enforce: 'pre',
+    resolveId(source) {
+      const id = /^numcodecs\/(\w+)$/.exec(source)?.[1];
+      return id && workerCodecIds.has(id) ? `${workerCodecPrefix}${id}` : null;
+    },
+    load(id) {
+      if (!id.startsWith(workerCodecPrefix)) return null;
+      const codecId = JSON.stringify(id.slice(workerCodecPrefix.length));
+      return `import { workerByteCodec } from 'zarrextra/workers';\nexport default workerByteCodec(${codecId});\n`;
+    },
+  };
+}

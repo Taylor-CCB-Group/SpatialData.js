@@ -4,6 +4,7 @@ import {
   type CodecWorkerMessage,
   handleCodecMessage,
 } from '@fideus-labs/fizarrita/internals/codec-worker-core';
+import { handleDecodeBytes, isDecodeBytesRequest } from './byteCodecProtocol';
 
 // The listener is installed here rather than by a bare import of
 // '@fideus-labs/fizarrita/codec-worker': fizarrita declares `sideEffects: false`, so
@@ -15,6 +16,11 @@ interface CodecWorkerScope {
 declare const self: CodecWorkerScope;
 
 self.addEventListener('message', async (event) => {
+  if (isDecodeBytesRequest(event.data)) {
+    const reply = await handleDecodeBytes(event.data);
+    self.postMessage(reply, 'bytes' in reply ? [reply.bytes.buffer] : undefined);
+    return;
+  }
   const reply = await handleCodecMessage(event.data);
   if (!reply) return;
   try {
