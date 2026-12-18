@@ -4,8 +4,8 @@ Brief for the work on `apps/embed`'s single-file viewer (`dist/viewer.html`, the
 the anywidget). Context: [claude-embedding.md](claude-embedding.md).
 
 The viewer is 29.7 MB (9.2 MB gzipped). Rendering is not the problem: 27 MB of it is WASM and worker
-code, much of it duplicated or dead. Fixing the build roughly halves it without touching WebGL,
-deck.gl or React. Getting under 10 MB, where the MCP SDK's stdio client takes the resource with no
+code, much of it duplicated or dead. Fixing the build roughly halves it without touching the
+rendering code. Getting under 10 MB, where the MCP SDK's stdio client takes the resource with no
 `maxBufferSize` change, needs parquet out of the default tile.
 
 ## What is in it
@@ -45,17 +45,13 @@ Largest and safest first. Measure after each step and put the number in the PR.
 3. **The same flag for the main-thread codecs** (1.4 MB).
 4. **Minify the codec worker.** Build it as a worker (`?worker&inline`, as the parquet worker is) or
    from a minified prebuilt asset, instead of `?raw`.
-5. **Then look at rendering.** Measure the WebGL paths in deck.gl and luma only after steps 1–4.
-   The whole of "everything else" is about 2.7 MB, so dropping WebGL saves less than any step above.
-   It is still worth doing if it is cheap: the tile's hosts all have WebGPU. Use the same kind of
-   flag, so the demo keeps WebGL.
-6. **Parquet out of the default tile.** Options, not yet chosen:
+5. **Parquet out of the default tile.** Options, not yet chosen:
    - fetch the parquet worker only when a store has parquet elements (Desktop allows fetching it
      from the loopback server into a blob worker; the CSP the spec requires by default does not);
    - a zarr-only tile, for stores whose points and shapes are zarr. That waits on the zarr
      points and shapes drafts (ADR 0006, `points-zarr-reader-spike.md`).
 
-Steps 1–4 should bring the file to about 13 MB; step 6 to about 4 MB.
+Steps 1–4 should bring the file to about 13 MB; step 5 to about 4 MB.
 
 ## Constraints
 
