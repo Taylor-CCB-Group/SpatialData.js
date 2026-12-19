@@ -1,6 +1,5 @@
-import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { minify, type Plugin } from 'vite';
+import { build, type Plugin } from 'vite';
 
 /**
  * What the single-file viewer builds leave out. Each flag defaults to on in the packages, so the
@@ -58,24 +57,45 @@ export function codecsInWorkerOnly(): Plugin | false {
 }
 
 /**
- * The codec worker the viewer starts, imported as `zarrextra/codec-worker?raw` so it can become a
- * blob URL for fizarrita. `?raw` inlines the prebuilt file as it is, unminified; this serves the
- * same file minified. zarrextra's published worker stays as it is.
+ * Why the viewer starts its workers as classic workers, not module workers: Chromium refuses a
+ * module worker from a `blob:null` URL, so in a sandbox without `allow-same-origin` neither
+ * worker started and imagery, shapes and points could not decode. A classic worker starts there.
  */
-export function minifiedCodecWorker(): Plugin {
+export const workerFormat = 'iife';
+
+/**
+ * The codec worker the viewer starts, imported as `zarrextra/codec-worker?raw` so it can become a
+ * blob URL for fizarrita. zarrextra ships it as an ES module, unminified; this serves the same
+ * file rebundled as a minified classic script. zarrextra's published worker stays as it is.
+ */
+export function classicCodecWorker(): Plugin {
   return {
-    name: 'embed:minified-codec-worker',
+    name: 'embed:classic-codec-worker',
     enforce: 'pre',
     async load(id) {
       const [file, query] = id.split('?');
       if (query !== 'raw' || !/[\\/]zarrextra[\\/]dist[\\/]codec-worker\.js$/.test(file)) {
         return null;
       }
-      const { code, errors } = await minify(file, await readFile(file, 'utf8'), { module: true });
-      if (errors.length > 0) {
-        this.error(`Could not minify ${file}: ${errors.map((e) => e.message).join('; ')}`);
+      const result = await build({
+        configFile: false,
+        logLevel: 'warn',
+        // The worker's only `import.meta.url` is the base of an absolute `data:` URL.
+        define: { 'import.meta.url': 'self.location.href' },
+        build: {
+          write: false,
+          minify: true,
+          lib: { entry: file, formats: [workerFormat], name: 'codecWorker' },
+          rolldownOptions: { output: { codeSplitting: false } },
+        },
+      });
+      const chunk = (Array.isArray(result) ? result : [result])
+        .flatMap((output) => ('output' in output ? output.output : []))
+        .find((item) => item.type === 'chunk');
+      if (chunk?.type !== 'chunk') {
+        this.error(`Rebundling ${file} as a classic worker produced no script`);
       }
-      return `export default ${JSON.stringify(code)};`;
+      return `export default ${JSON.stringify(chunk.code)};`;
     },
   };
 }

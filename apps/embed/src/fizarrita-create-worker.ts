@@ -13,5 +13,6 @@ export function createDefaultWorker(): Worker {
 
 export function createCodecWorker(workerUrl?: string | URL): Worker {
   if (workerUrl === undefined) throw noDefault();
-  return new Worker(workerUrl, { type: 'module' });
+  // Classic, like the viewer's codec worker script: see `workerFormat` in vite.embed.ts.
+  return new Worker(workerUrl);
 }
