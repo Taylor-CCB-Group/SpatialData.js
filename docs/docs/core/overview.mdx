@@ -82,7 +82,7 @@ The main entry points for application code are:
 | `SpatialData` | The loaded store object with element collections |
 | Element classes | `ImageElement`, `ShapesElement`, `LabelsElement`, `PointsElement`, `TableElement` |
 | `Result` utilities | `Ok`, `Err`, `isOk`, `isErr`, `unwrap`, `unwrapOr` |
-| `getTransformMatrix()` | Convenience function for getting Matrix4 transforms |
+| `BaseTransformation` | Type of the transformations returned by `element.getTransformation()` and `element.getAllTransformations()` |
 | Points and shapes loading | `PointsElement.loadPoints()` / `streamPoints()`, `ShapesElement.loadRenderData()`; see [Loading points and shapes](./points-and-shapes) |
 | Resource Resolver | `SpatialEntryStore`, `PointsResolver`, `ShapesResolver`, `Resolution`, `SpatialEntryError`, `EntryNotice`; see [Resource Resolver](./resource-resolver) |
 | Table association helpers | `TableElement.getTableKeys()`, `SpatialData.getAssociatedTable(s)`, `loadAssociatedTableFeatureRows`, `loadFeatureRowIndexByFeatureIndex`, `createFeatureTableAlignment` |

@@ -113,6 +113,7 @@ export * from './spatialViewFit.js';
 export * from './store/index.js';
 export * from './tableAssociations.js';
 export * from './tooltip.js';
+export type { BaseTransformation } from './transformations/index.js';
 // export * from './schemas/index.js';
 export * from './types.js';
 export * from './units.js';

@@ -1,4 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
+import type {
+  BaseTransformation,
+  CoordinateSystemNotFoundError,
+  ImageElement,
+  Result,
+} from '../src/index.js';
 import {
   Affine,
   buildMatrix4FromTransforms,
@@ -7,6 +13,15 @@ import {
   Rotation,
   Scale,
 } from '../src/transformations/transformations.js';
+
+it('exposes the transformation type returned by the element API', () => {
+  expectTypeOf<ImageElement['getTransformation']>().returns.toEqualTypeOf<
+    Result<BaseTransformation, CoordinateSystemNotFoundError>
+  >();
+  expectTypeOf<ImageElement['getAllTransformations']>().returns.toEqualTypeOf<
+    Map<string, BaseTransformation>
+  >();
+});
 
 describe('Affine', () => {
   it('maps full-axis affines onto spatial x/y dimensions by axis name', () => {
